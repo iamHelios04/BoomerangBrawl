@@ -13,7 +13,8 @@ Run `npm start`, then open `http://localhost:8080`. Keyboard matches and simulat
 
 ## Test results
 
-- All 13 Node tests passed.
+- All 14 Node tests passed. The Wi-Fi regression test switches the server's available address and checks that both refreshed QR codes use the new address.
+- After restarting on the current Wi-Fi network, both refreshed controller pages loaded and two simulated CoMote streams reached their assigned player slots using the Mac's Wi-Fi IP.
 - Headless Chromium 161 on Intel Iris Plus (ANGLE Metal) passed the browser smoke test with zero page errors. It paired two simulated streams, customized the Blue fighter through the fighter UI, scored with a simulated flick, finished with keyboard controls, verified the winner and rematch, and exercised resize, pause, QR reconnect, and a simulated CoMote touch event.
 - At a 1280 × 800 viewport on the Intel GPU, a live arena check sampled **46 FPS Normal** (1280 × 597 buffer) and **30 FPS Low** (896 × 418 buffer, capped near 30). This is a short headless browser measurement. Software-rendered WebGL was substantially slower.
 

@@ -208,23 +208,26 @@ async function loadPairing(host = '') {
     $('#network').value = data.host;
     $('#network-picker').hidden = data.hosts.length < 2;
     if (!data.hosts.length) {
-      status.textContent = 'No LAN address found. Join Wi-Fi or a hotspot and restart the server. Keyboard play is available.';
+      status.textContent = 'No LAN address found. Join Wi-Fi or a hotspot, then refresh the QR codes.';
       status.hidden = false;
       pauseStatus.textContent = status.textContent;
       pauseStatus.hidden = false;
     }
     data.players.forEach((player, index) => {
       const card = cards[index];
-      card.qrImage.src = player.image;
-      document.querySelectorAll('#pause-pairing img')[index].src = player.image;
+      const pauseImage = document.querySelectorAll('#pause-pairing img')[index];
+      for (const image of [card.qrImage, pauseImage]) {
+        image.hidden = !data.hosts.length;
+        if (data.hosts.length) image.src = player.image;
+      }
       card.link.href = player.link;
       card.link.hidden = !data.hosts.length;
-      card.endpoint.textContent = 'Device ID ' + (index + 1) + ' · ' + data.host;
-      card.endpoint.title = player.endpoint;
+      card.endpoint.textContent = data.hosts.length ? 'Device ID ' + (index + 1) + ' · ' + data.host : '';
+      card.endpoint.title = data.hosts.length ? player.endpoint : '';
     });
   } catch {
     if (number !== pairingRequest) return;
-    status.textContent = 'Pairing server unavailable. Reopen the lobby to retry pairing.';
+    status.textContent = 'Pairing server unavailable. Refresh the QR codes to retry.';
     status.hidden = false;
     pauseStatus.textContent = 'Pairing server unavailable. Toggle Reconnect phones to retry.';
     pauseStatus.hidden = false;
@@ -502,6 +505,7 @@ function tick(now) {
 }
 
 $('#network').addEventListener('change', event => loadPairing(event.target.value));
+$('#refresh-pairing').addEventListener('click', () => loadPairing($('#network').value));
 $('#diagnostics-toggle').addEventListener('click', event => {
   const block = $('#diagnostics');
   block.hidden = !block.hidden;

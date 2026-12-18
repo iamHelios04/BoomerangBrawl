@@ -26,7 +26,7 @@ function waitFor(socket, predicate) {
 }
 
 test('official QR data and two isolated raw sockets support duplicate rejection and reconnect', async t => {
-  const app = createApp({ hosts: ['127.0.0.1'] });
+  const app = createApp({ getHosts: () => ['127.0.0.1'] });
   t.after(() => app.close());
   app.server.listen(0, '127.0.0.1');
   await once(app.server, 'listening');
@@ -62,4 +62,28 @@ test('official QR data and two isolated raw sockets support duplicate rejection 
   const recovered = waitFor(viewer, message => message.type === 'status' && message.connected);
   reconnect.send(JSON.stringify(sensorPacket(2)));
   assert.equal((await recovered).index, 1);
+});
+
+test('refreshing pairing after a Wi-Fi change issues codes for the new address', async t => {
+  let hosts = ['192.168.0.169'];
+  const app = createApp({ getHosts: () => hosts });
+  t.after(() => app.close());
+  app.server.listen(0, '127.0.0.1');
+  await once(app.server, 'listening');
+  const base = 'http://127.0.0.1:' + app.server.address().port;
+  const pair = async host => (await fetch(base + '/api/pair?host=' + host)).json();
+  const old = await pair(hosts[0]);
+
+  hosts = ['192.168.1.105'];
+  const current = await pair(old.host);
+  assert.deepEqual(current.hosts, hosts);
+  assert.equal(current.host, hosts[0]);
+  for (const [i, player] of current.players.entries()) {
+    assert.notEqual(player.image, old.players[i].image);
+    const endpoint = new URL(player.endpoint);
+    assert.equal(endpoint.hostname, hosts[0]);
+    assert.equal(endpoint.pathname, new URL(old.players[i].endpoint).pathname);
+    assert.equal(new URL(player.link).searchParams.get('ws-url'), player.endpoint);
+    assert.equal(new URL(new URL(player.link).searchParams.get('webview')).hostname, hosts[0]);
+  }
 });

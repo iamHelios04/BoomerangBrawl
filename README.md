@@ -33,7 +33,7 @@ Catch just before your boomerang comes back to reload instantly. If your hands a
 
 ## Troubleshooting
 
-- **Phone fails to connect** · Pick the reachable local address in the lobby. Check that both devices use the same LAN, allow Node incoming access if macOS asks, and avoid guest Wi-Fi that isolates clients. If the network changed, restart the server and scan again. Use `LAN_IP=192.168.0.20 npm start` to select your actual LAN address explicitly.
+- **Phone fails to connect** · Confirm both devices use the same LAN, allow Node incoming access if macOS asks, and avoid guest Wi-Fi that isolates clients. If the network changed, use **Refresh QR codes** in the lobby and scan again. Use `LAN_IP=192.168.0.20 npm start` to select your actual LAN address explicitly.
 - **Connected without motion** · Keep CoMote open, select v3, and enable its sensor stream. **Show diagnostics** helps identify missing acceleration or gyro. Use the touch Throw button or keyboard if the gyro is unavailable. When a stream stops, keyboard controls remain active. Open **Pause → Reconnect phones** to rescan a code without ending the match.
 - **Tilt drifts** · Recalibrate while holding the phone still. Use the sensitivity slider to adjust tilt and flick thresholds.
 - **Low frame rate** · Toggle **Low graphics** for a maximum 896 × 504 buffer and fewer effects. Normal mode caps the buffer at 1280 × 720. When WebGL 2 is unavailable, the match uses a simple 2D view.

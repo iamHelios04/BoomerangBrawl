@@ -24,7 +24,7 @@ export function addresses(interfaces = networkInterfaces()) {
     .map(info => info.address);
 }
 
-export function createApp({ hosts = addresses() } = {}) {
+export function createApp({ getHosts = addresses } = {}) {
   const slots = [1, 2].map(number => ({
     id: String(number), path: '/sensor/' + randomBytes(9).toString('hex'), socket: null, last: 0,
   }));
@@ -56,7 +56,13 @@ export function createApp({ hosts = addresses() } = {}) {
     try {
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname === '/api/pair') {
-        const host = hosts.includes(url.searchParams.get('host')) ? url.searchParams.get('host') : (hosts[0] ?? '127.0.0.1');
+        const hosts = getHosts();
+        const requested = url.searchParams.get('host');
+        const browserHost = req.headers.host?.split(':')[0];
+        const host = [requested, browserHost].find(address => hosts.includes(address)) ?? hosts[0] ?? '127.0.0.1';
+        for (const cachedHost of pairing.keys()) {
+          if (cachedHost !== host && !hosts.includes(cachedHost)) pairing.delete(cachedHost);
+        }
         const port = server.address().port;
         if (!pairing.has(host)) pairing.set(host, makePairing(host, port));
         const players = await pairing.get(host);
@@ -157,8 +163,8 @@ export function createApp({ hosts = addresses() } = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const hosts = process.env.LAN_IP ? [process.env.LAN_IP] : addresses();
-  const { server } = createApp({ hosts });
+  const getHosts = process.env.LAN_IP ? () => [process.env.LAN_IP] : addresses;
+  const { server } = createApp({ getHosts });
   server.on('error', error => {
     console.error(error.code === 'EADDRINUSE' ? 'Port in use. Try PORT=8081 npm start.' : error.message);
     process.exitCode = 1;
@@ -166,6 +172,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   server.listen(Number(process.env.PORT ?? 8080), '0.0.0.0', () => {
     const { port } = server.address();
     console.log('Boomerang Brawl · http://localhost:' + port);
-    for (const host of hosts) console.log('LAN · http://' + host + ':' + port);
+    for (const host of getHosts()) console.log('LAN · http://' + host + ':' + port);
   });
 }

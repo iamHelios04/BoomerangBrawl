@@ -36,7 +36,10 @@
     <section id="lobby" class="screen panel" aria-labelledby="lobby-title" hidden>
       <div class="panel-heading">
         <div><button class="back" data-go="menu">← Menu</button><h1 id="lobby-title" tabindex="-1">Pair controllers</h1></div>
-        <label id="network-picker" class="network" hidden>Local network <select id="network"></select></label>
+        <div class="pairing-tools">
+          <label id="network-picker" class="network" hidden>Local network <select id="network"></select></label>
+          <button id="refresh-pairing" class="utility">Refresh QR codes</button>
+        </div>
       </div>
       <p class="description">Put both phones on this computer’s Wi-Fi. Scan a code from inside CoMote, then hold the phone still to calibrate.</p>
       <p id="pair-status" role="status" hidden></p>

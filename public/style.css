@@ -84,6 +84,7 @@ button { color: inherit; border: 1px solid transparent; }
 body[data-screen="lobby"] #stage { display: none; }
 .panel { width: min(1040px, 100%); margin: auto; padding: clamp(20px, 4vw, 48px) clamp(18px, 4vw, 34px) 34px; }
 .panel-heading { display: flex; justify-content: space-between; align-items: end; gap: 13px; margin-bottom: 12px; }
+.pairing-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: end; gap: 8px; }
 .panel h1, .dialog h1 { font-family: var(--display); text-transform: uppercase; letter-spacing: .015em; font-size: clamp(2.3rem, 5.2vw, 4.3rem); line-height: 1; margin-top: 10px; }
 .back { color: var(--muted); padding: 7px 10px; font-size: .78rem; }
 .description { color: var(--muted); max-width: 680px; line-height: 1.5; margin-bottom: 20px; }
