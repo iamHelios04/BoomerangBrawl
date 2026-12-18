@@ -1,0 +1,171 @@
+import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { WebSocketServer } from 'ws';
+import * as qr from '@ircam/comote-helpers/qrcode.js';
+import { validateFrame } from './public/motion.js';
+
+const files = new Map();
+for (const [name, type] of Object.entries({
+  'index.html': 'text/html', 'phone.html': 'text/html', 'phone.js': 'text/javascript',
+  'style.css': 'text/css', 'app.js': 'text/javascript', 'game.js': 'text/javascript',
+  'motion.js': 'text/javascript', 'render.js': 'text/javascript', 'sound.js': 'text/javascript',
+  'input.js': 'text/javascript',
+})) files.set('/' + name, [new URL('./public/' + name, import.meta.url), type]);
+for (const name of ['three.module.js', 'three.core.js']) {
+  files.set('/vendor/' + name, [new URL('./node_modules/three/build/' + name, import.meta.url), 'text/javascript']);
+}
+files.set('/', files.get('/index.html'));
+
+export function addresses(interfaces = networkInterfaces()) {
+  return Object.values(interfaces).flat().filter(info => info.family === 'IPv4' && !info.internal)
+    .map(info => info.address);
+}
+
+export function createApp({ hosts = addresses() } = {}) {
+  const slots = [1, 2].map(number => ({
+    id: String(number), path: '/sensor/' + randomBytes(9).toString('hex'), socket: null, last: 0,
+  }));
+  const pairing = new Map();
+  const ws = new WebSocketServer({ noServer: true, maxPayload: 8192, perMessageDeflate: false });
+  const viewers = new Set();
+  const send = (socket, json) => {
+    if (socket.readyState === 1 && socket.bufferedAmount < 64000) socket.send(json);
+  };
+  function broadcast(event) {
+    if (!viewers.size) return;
+    const json = JSON.stringify(event);
+    for (const viewer of viewers) send(viewer, json);
+  }
+
+  async function makePairing(host, port) {
+    return Promise.all(slots.map(async slot => {
+      const config = {
+        id: slot.id, interval: 20,
+        ws: { hostname: host, port, pathname: slot.path, autostart: true },
+        webview: 'http://' + host + ':' + port + '/phone.html',
+      };
+      return { link: qr.rawLink(config), image: await qr.dataURL(config), endpoint: 'ws://' + host + ':' + port + slot.path };
+    }));
+  }
+
+  const server = createServer(async (req, res) => {
+    if (req.method !== 'GET') { res.writeHead(405).end(); return; }
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      if (url.pathname === '/api/pair') {
+        const host = hosts.includes(url.searchParams.get('host')) ? url.searchParams.get('host') : (hosts[0] ?? '127.0.0.1');
+        const port = server.address().port;
+        if (!pairing.has(host)) pairing.set(host, makePairing(host, port));
+        const players = await pairing.get(host);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ host, hosts, players }));
+        return;
+      }
+      const file = files.get(url.pathname);
+      if (!file) { res.writeHead(404).end(); return; }
+      const body = await readFile(file[0]);
+      res.writeHead(200, { 'Content-Type': file[1] + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+      res.end(body);
+    } catch (error) {
+      res.writeHead(error.code === 'ENOENT' ? 404 : 500).end();
+    }
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    const index = slots.findIndex(slot => slot.path === req.url);
+    if (index < 0 && req.url !== '/live') { socket.destroy(); return; }
+    ws.handleUpgrade(req, socket, head, client => {
+      client.on('error', () => {});
+      if (index < 0) {
+        viewers.add(client);
+        client.on('close', () => viewers.delete(client));
+        send(client, JSON.stringify({ type: 'state', connected: slots.map(slot => !!slot.socket) }));
+        return;
+      }
+      const slot = slots[index];
+      let count = 0;
+      let windowStart = Date.now();
+      let badFrames = 0;
+      client.on('message', (data, binary) => {
+        const now = Date.now();
+        if (now - windowStart >= 1000) {
+          windowStart = now;
+          count = 0;
+        }
+        if (++count > 180) { client.close(1008, 'Sensor flood'); return; }
+        let frame = null;
+        if (!binary) {
+          try { frame = validateFrame(JSON.parse(data.toString()), slot.id); } catch {}
+        }
+        if (!frame) {
+          if (++badFrames >= 20) {
+            broadcast({ type: 'sensor-error', index, message: 'Use CoMote v3 and device ID ' + slot.id });
+            client.close(1008, 'Expected CoMote v3 and matching device ID');
+          }
+          return;
+        }
+        badFrames = 0;
+        if (slot.socket !== client) {
+          if (slot.socket && now - slot.last <= 1000) {
+            client.close(1008, 'Player already connected');
+            return;
+          }
+          if (slot.socket) {
+            slot.socket.close(1000, 'Reconnected');
+            broadcast({ type: 'status', index, connected: false });
+          }
+          slot.socket = client;
+          broadcast({ type: 'status', index, connected: true });
+        }
+        slot.last = now;
+        broadcast({ type: 'frame', index, frame });
+      });
+      client.on('close', () => {
+        if (slot.socket !== client) return;
+        slot.socket = null;
+        broadcast({ type: 'status', index, connected: false });
+      });
+    });
+  });
+
+  const cleanup = setInterval(() => {
+    const now = Date.now();
+    for (const slot of slots) {
+      if (slot.socket && now - slot.last > 3000) slot.socket.terminate();
+    }
+    for (const client of ws.clients) {
+      if (client.unresponsive) { client.terminate(); continue; }
+      client.unresponsive = true;
+      client.once('pong', () => { client.unresponsive = false; });
+      client.ping();
+    }
+  }, 3000);
+  cleanup.unref();
+
+  return {
+    server,
+    async close() {
+      clearInterval(cleanup);
+      for (const client of ws.clients) client.terminate();
+      ws.close();
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+    },
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const hosts = process.env.LAN_IP ? [process.env.LAN_IP] : addresses();
+  const { server } = createApp({ hosts });
+  server.on('error', error => {
+    console.error(error.code === 'EADDRINUSE' ? 'Port in use. Try PORT=8081 npm start.' : error.message);
+    process.exitCode = 1;
+  });
+  server.listen(Number(process.env.PORT ?? 8080), '0.0.0.0', () => {
+    const { port } = server.address();
+    console.log('Boomerang Brawl · http://localhost:' + port);
+    for (const host of hosts) console.log('LAN · http://' + host + ':' + port);
+  });
+}

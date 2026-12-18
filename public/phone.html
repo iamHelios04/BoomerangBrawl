@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Boomerang Brawl controller</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="phone">
+  <main>
+    <h1>BOOMERANG<br>BRAWL<span>.</span></h1>
+    <p>Tilt to move. Flick to throw.</p>
+    <p id="bridge-state" role="status">Connecting to CoMote…</p>
+    <div class="phone-controls">
+      <button data-hold="aim">AIM <small>Hold and rotate</small></button>
+      <button data-action="throw">THROW</button>
+      <button data-action="catch">CATCH</button>
+      <button data-action="dodge">DODGE</button>
+      <button data-action="recalibrate">RECALIBRATE</button>
+    </div>
+  </main>
+  <script type="module" src="/phone.js"></script>
+</body>
+</html>

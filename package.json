@@ -1,0 +1,13 @@
+{
+  "name": "boomerang-brawl",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.mjs", "test": "node --test" },
+  "dependencies": {
+    "@ircam/comote-helpers": "1.6.2",
+    "three": "^0.183.0",
+    "ws": "^8.18.0"
+  }
+}

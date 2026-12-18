@@ -1,0 +1,65 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
+import { createApp } from '../server.mjs';
+import { sensorPacket } from './fixtures.mjs';
+
+async function open(url) {
+  const socket = new WebSocket(url);
+  await once(socket, 'open');
+  return socket;
+}
+
+function waitFor(socket, predicate) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => { cleanup(); reject(new Error('Missing WebSocket event')); }, 1200);
+    function cleanup() { clearTimeout(timeout); socket.off('message', receive); }
+    function receive(raw) {
+      const message = JSON.parse(raw);
+      if (!predicate(message)) return;
+      cleanup();
+      resolve(message);
+    }
+    socket.on('message', receive);
+  });
+}
+
+test('official QR data and two isolated raw sockets support duplicate rejection and reconnect', async t => {
+  const app = createApp({ hosts: ['127.0.0.1'] });
+  t.after(() => app.close());
+  app.server.listen(0, '127.0.0.1');
+  await once(app.server, 'listening');
+  const base = '127.0.0.1:' + app.server.address().port;
+  const { players } = await (await fetch('http://' + base + '/api/pair')).json();
+  assert.equal(players.length, 2);
+  assert.match(players[0].image, /^data:image\/png;base64,/);
+  const link = new URL(players[0].link);
+  assert.equal(link.protocol, 'comote:');
+  assert.equal(link.searchParams.get('ws-url'), players[0].endpoint);
+  assert.equal(link.searchParams.get('webview'), 'http://' + base + '/phone.html');
+
+  const viewer = new WebSocket('ws://' + base + '/live');
+  const state = waitFor(viewer, message => message.type === 'state');
+  assert.deepEqual((await state).connected, [false, false]);
+  const phones = await Promise.all(players.map(player => open(player.endpoint)));
+  const samples = phones.map((phone, index) => {
+    const received = waitFor(viewer, message => message.type === 'frame' && message.index === index);
+    phone.send(JSON.stringify(sensorPacket(index + 1, { x: index * 3 })));
+    return received;
+  });
+  assert.deepEqual((await Promise.all(samples)).map(message => message.frame.accelerometer.x), [0, 3]);
+
+  const duplicate = await open(players[0].endpoint);
+  const rejection = once(duplicate, 'close');
+  duplicate.send(JSON.stringify(sensorPacket(1)));
+  assert.equal((await rejection)[0], 1008);
+
+  for (let i = 0; i < 20; i++) phones[1].send(JSON.stringify(sensorPacket(1)));
+  const disconnected = await waitFor(viewer, message => message.type === 'status' && !message.connected);
+  assert.equal(disconnected.index, 1);
+  const reconnect = await open(players[1].endpoint);
+  const recovered = waitFor(viewer, message => message.type === 'status' && message.connected);
+  reconnect.send(JSON.stringify(sensorPacket(2)));
+  assert.equal((await recovered).index, 1);
+});
