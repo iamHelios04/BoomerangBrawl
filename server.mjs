@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { WebSocketServer } from 'ws';
 import * as qr from '@ircam/comote-helpers/qrcode.js';
 import QRCode from 'qrcode';
@@ -187,15 +188,29 @@ export function createApp({ getHosts = addresses } = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values } = parseArgs({
+    options: { help: { type: 'boolean', short: 'h' }, port: { type: 'string' } },
+  });
+  if (values.help) {
+    console.log('Start Boomerang Brawl with npm start. Open the URL printed in the terminal.');
+    console.log('For a different port, run npm start -- --port 8081.');
+    process.exit(0);
+  }
+  const requestedPort = values.port ?? process.env.PORT ?? '8080';
+  const port = Number(requestedPort);
+  if (!/^\d+$/.test(requestedPort) || !Number.isInteger(port) || port > 65535) {
+    console.error('Choose a port from 1 to 65535, for example npm start -- --port 8081.');
+    process.exit(1);
+  }
   const getHosts = process.env.LAN_IP ? () => [process.env.LAN_IP] : addresses;
   const { server } = createApp({ getHosts });
   server.on('error', error => {
-    console.error(error.code === 'EADDRINUSE' ? 'Port in use. Try PORT=8081 npm start.' : error.message);
+    console.error(error.code === 'EADDRINUSE' ? 'Port in use. Try npm start -- --port 8081.' : error.message);
     process.exitCode = 1;
   });
-  server.listen(Number(process.env.PORT ?? 8080), '0.0.0.0', () => {
-    const { port } = server.address();
-    console.log('Boomerang Brawl · http://localhost:' + port);
-    for (const host of getHosts()) console.log('LAN · http://' + host + ':' + port);
+  server.listen(port, '0.0.0.0', () => {
+    const actualPort = server.address().port;
+    console.log('Boomerang Brawl · http://localhost:' + actualPort);
+    for (const host of getHosts()) console.log('LAN · http://' + host + ':' + actualPort);
   });
 }
