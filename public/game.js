@@ -3,17 +3,43 @@ export const MATCH_SECONDS = 60;
 export const TARGET = 5;
 export const STEP = 1 / 120;
 const RADIUS = 0.64;
+const THROW_OFFSET = 0.81;
+const THROW_SPEED = 18;
+const OUTBOUND_TIME = 1.04;
 const clamp = (value, max) => Math.min(max, Math.max(-max, value));
 
-export function createMatch() {
+export function createMatch({ practice = false } = {}) {
   return {
-    time: MATCH_SECONDS, winner: null, overtime: false, events: [],
+    time: MATCH_SECONDS, practice, winner: null, overtime: false, events: [],
     players: [0, 1].map(id => ({
       id, x: id ? 5.8 : -5.8, z: 0, angle: id ? Math.PI : 0,
       score: 0, combo: 0, cooldown: 0, dashCooldown: 0, dash: 0, catch: 0,
-      catchCooldown: 0, hit: 0, throwTime: 0, moving: 0, kx: 0, kz: 0, disc: null,
+      catchCooldown: 0, hit: 0, throwTime: 0, moving: 0, aiming: false, kx: 0, kz: 0, disc: null,
     })),
   };
+}
+
+function launchState(player) {
+  const dx = Math.cos(player.angle);
+  const dz = Math.sin(player.angle);
+  return { x: clamp(player.x + dx * THROW_OFFSET, ARENA.x), z: clamp(player.z + dz * THROW_OFFSET, ARENA.z), dx, dz };
+}
+
+export function aimPath(player, range = THROW_SPEED * OUTBOUND_TIME) {
+  let { x, z, dx, dz } = launchState(player);
+  const path = [{ x, z }];
+  while (range > 0.001) {
+    const tx = Math.abs(dx) > 1e-9 ? ((dx > 0 ? ARENA.x : -ARENA.x) - x) / dx : Infinity;
+    const tz = Math.abs(dz) > 1e-9 ? ((dz > 0 ? ARENA.z : -ARENA.z) - z) / dz : Infinity;
+    const distance = Math.min(range, tx, tz);
+    x = clamp(x + distance * dx, ARENA.x);
+    z = clamp(z + distance * dz, ARENA.z);
+    if (distance > 0.001) path.push({ x, z });
+    range -= distance;
+    if (tx <= distance + 1e-9) dx = -dx;
+    if (tz <= distance + 1e-9) dz = -dz;
+  }
+  return path;
 }
 
 export function reflect(position, velocity, bound) {
@@ -40,6 +66,7 @@ function updatePlayer(match, player, input, dt) {
     player[timer] = Math.max(0, player[timer] - dt);
   }
   if (input.inactive) player.dash = player.catch = 0;
+  player.aiming = !!input.aiming;
   let { x = 0, z = 0 } = input;
   const length = Math.hypot(x, z);
   if (length > 1) { x /= length; z /= length; }
@@ -69,11 +96,10 @@ function updatePlayer(match, player, input, dt) {
   player.kz *= Math.exp(-8 * dt);
 
   if (input.throw && !player.disc && !player.cooldown && !player.hit) {
-    const dx = Math.cos(player.angle);
-    const dz = Math.sin(player.angle);
+    const launch = launchState(player);
     player.disc = {
-      x: clamp(player.x + dx * 0.81, ARENA.x), z: clamp(player.z + dz * 0.81, ARENA.z),
-      vx: dx * 18, vz: dz * 18, age: 0, returning: false, scored: false,
+      x: launch.x, z: launch.z,
+      vx: launch.dx * THROW_SPEED, vz: launch.dz * THROW_SPEED, age: 0, returning: false, scored: false,
     };
     player.cooldown = 0.52;
     player.throwTime = 0.29;
@@ -85,7 +111,7 @@ function updateDisc(match, owner, target, dt) {
   const disc = owner.disc;
   if (!disc) return;
   disc.age += dt;
-  disc.returning ||= disc.age >= 1.04;
+  disc.returning ||= disc.age >= OUTBOUND_TIME;
   if (disc.returning) {
     const dx = owner.x - disc.x;
     const dz = owner.z - disc.z;
@@ -131,7 +157,7 @@ function updateDisc(match, owner, target, dt) {
   owner.combo++;
   target.combo = 0;
   match.events.push({ type: 'hit', id: owner.id, combo: owner.combo, x: target.x, z: target.z });
-  if (match.overtime || owner.score >= TARGET) finish(match, owner, target.x, target.z, true);
+  if (!match.practice && (match.overtime || owner.score >= TARGET)) finish(match, owner, target.x, target.z, true);
 }
 
 export function stepMatch(match, inputs, dt = STEP) {
@@ -157,7 +183,7 @@ export function stepMatch(match, inputs, dt = STEP) {
   updateDisc(match, match.players[first], match.players[1 - first], dt);
   if (match.winner !== null) return;
   updateDisc(match, match.players[1 - first], match.players[first], dt);
-  if (match.winner !== null || match.overtime) return;
+  if (match.practice || match.winner !== null || match.overtime) return;
   match.time = Math.max(0, match.time - dt);
   if (match.time > 1e-8) return;
   match.time = 0;

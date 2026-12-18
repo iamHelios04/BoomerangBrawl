@@ -54,7 +54,15 @@ try {
   tilt = 3;
   await page.waitForFunction(() => document.querySelectorAll('#diagnostics pre')[1].textContent.includes('3.00'));
   assert.ok(!((await page.locator('#diagnostics pre').nth(0).textContent()).includes('3.00')));
+  await waitText('.controller.player-orange .tilt-direction', 'Right');
+  const orangeControls = page.locator('.controller.player-orange');
+  await orangeControls.getByText('Motion options').click();
+  await orangeControls.getByLabel('Reverse left / right').check();
+  await waitText('.controller.player-orange .tilt-direction', 'Left');
+  await orangeControls.getByLabel('Reverse left / right').uncheck();
+  await orangeControls.getByLabel('Use A to throw instead of flicking').check();
   tilt = 0;
+  await waitText('.controller.player-orange .tilt-direction', 'Centered · stopped');
   await snapshot('lobby');
   await page.getByRole('button', { name: 'Choose fighters' }).click();
   await model(0).getByRole('button', { name: 'Robot' }).click();
@@ -64,6 +72,17 @@ try {
   await model(0).getByLabel('Body', { exact: true }).fill('#91b5fd');
   await model(0).getByLabel('Boomerang', { exact: true }).fill('#a2fff1');
   await snapshot('fighters');
+  await page.getByRole('button', { name: 'Practice controls' }).click();
+  await waitText('#objective', 'PRACTICE');
+  assert.equal(await page.locator('#clock').textContent(), '∞');
+  await page.keyboard.down('q');
+  await waitText('#ready-0', 'Aiming');
+  await snapshot('aim-practice');
+  await page.keyboard.up('q');
+  phones[1].send(JSON.stringify({ source: 'comote', api: 'v3', id: '2', control: { buttonA: 1 } }));
+  await waitText('#score-1', '1');
+  phones[1].send(JSON.stringify({ source: 'comote', api: 'v3', id: '2', control: { buttonA: 0 } }));
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Start match' }).click();
   await waitText('#announcement', 'Brawl!');
   assert.equal(await page.locator('#name-0').textContent(), 'Orbit');
@@ -122,7 +141,7 @@ try {
   assert.deepEqual(await phonePage.evaluate(() => window.demoEvents), [['catch', '1'], ['catch', '0']]);
   await phonePage.close();
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ browser: browser.version(), gpu, flow: 'menu, lobby, two sensor streams, customization, motion hit, keyboard match, results, rematch, resize, pause and reconnect, touch bridge', errors }, null, 2));
+  console.log(JSON.stringify({ browser: browser.version(), gpu, flow: 'menu, lobby, two sensor streams, direction preview and reversal, customization, practice and aim, motion hit, keyboard match, results, rematch, resize, pause and reconnect, touch bridge', errors }, null, 2));
 } finally {
   clearInterval(stream);
   for (const phone of phones) phone.close();

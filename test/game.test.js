@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMatch, intersects, reflect, stepMatch, STEP, TARGET, ARENA } from '../public/game.js';
+import { aimPath, createMatch, intersects, reflect, stepMatch, STEP, TARGET, ARENA } from '../public/game.js';
 
 function advance(match, seconds, inputs = []) {
   for (let i = 0; i < Math.ceil(seconds / STEP); i++) stepMatch(match, inputs);
@@ -39,6 +39,31 @@ test('reflection preserves speed and handles overshoot on both walls', () => {
     ricochet ||= match.events.some(event => event.type === 'bounce');
   }
   assert.ok(ricochet);
+});
+
+test('aim guide starts at launch and predicts a corner ricochet', () => {
+  const match = createMatch();
+  const player = match.players[0];
+  player.x = ARENA.x - 2;
+  player.z = ARENA.z - 2;
+  player.angle = Math.PI / 4;
+  const [start, bank, after] = aimPath(player, 5);
+  assert.deepEqual(bank, ARENA);
+  assert.ok(after.x < bank.x && after.z < bank.z);
+  stepMatch(match, [{ throw: true }]);
+  assert.ok(Math.abs(player.disc.x - start.x - player.disc.vx * STEP) < 1e-9);
+  assert.ok(Math.abs(player.disc.z - start.z - player.disc.vz * STEP) < 1e-9);
+});
+
+test('practice lets players keep throwing after five hits without a timer', () => {
+  const match = createMatch({ practice: true });
+  match.players[0].score = TARGET - 1;
+  stepMatch(match, [{ throw: true }]);
+  advance(match, 61);
+  assert.equal(match.players[0].score, TARGET);
+  assert.equal(match.time, 60);
+  assert.equal(match.winner, null);
+  assert.equal(match.overtime, false);
 });
 
 test('boomerang returns with a recovery cooldown and accepts a timed catch', () => {

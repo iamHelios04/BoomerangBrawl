@@ -41,12 +41,12 @@
           <button id="refresh-pairing" class="utility">Refresh QR codes</button>
         </div>
       </div>
-      <p class="description">Put both phones on this computer’s Wi-Fi. Scan a code from inside CoMote, then hold the phone still to calibrate.</p>
+      <p class="description">Connect to the same Wi-Fi and scan from inside CoMote. Hold the phone in your playing grip, then tilt gently and check the movement preview.</p>
       <p id="pair-status" role="status" hidden></p>
       <div id="controller-cards" class="two-col"></div>
       <div class="panel-actions">
         <button id="diagnostics-toggle" class="secondary" aria-controls="diagnostics" aria-expanded="false">Show diagnostics</button>
-        <button class="primary" data-go="fighters">Choose fighters <span aria-hidden="true">↗</span></button>
+        <div class="play-actions"><button class="secondary" data-start="practice">Practice controls</button><button class="primary" data-go="fighters">Choose fighters <span aria-hidden="true">↗</span></button></div>
       </div>
       <div id="diagnostics" class="two-col" hidden></div>
     </section>
@@ -61,7 +61,7 @@
           <div><b>Blue</b> WASD move · Q + A/D aim · F throw · G catch · H dodge</div>
           <div><b>Orange</b> Arrows move · O + ←/→ aim · J throw · K catch · L dodge</div>
         </details>
-        <button id="start" class="primary" data-start>Start match <span aria-hidden="true">↗</span></button>
+        <div class="play-actions"><button class="secondary" data-start="practice">Practice controls</button><button id="start" class="primary" data-start>Start match <span aria-hidden="true">↗</span></button></div>
       </div>
     </section>
 
@@ -72,10 +72,11 @@
         <div class="score player-orange"><strong id="score-1" aria-label="Orange score">0</strong><div><span class="player-name" id="name-1">Dino</span><div id="pips-1" class="pips" aria-hidden="true"></div></div></div>
       </div>
       <div id="announcement" class="announcement" role="status" hidden></div>
+      <div id="practice-hint" hidden>Small tilts move your fighter. The dashed line shows your next throw.</div>
       <div class="play-footer">
-        <div class="player-blue input-state"><b id="ready-0">Ready</b><span id="input-0">WASD · F / G / H</span></div>
+        <div class="player-blue input-state"><i class="hud-direction" id="direction-0" aria-hidden="true">▲</i><b id="ready-0">Ready</b><span id="input-0">WASD · F / G / H</span></div>
         <button class="utility" id="pause" aria-label="Pause match">Pause</button>
-        <div class="player-orange input-state"><b id="ready-1">Ready</b><span id="input-1">ARROWS · J / K / L</span></div>
+        <div class="player-orange input-state"><b id="ready-1">Ready</b><span id="input-1">ARROWS · J / K / L</span><i class="hud-direction" id="direction-1" aria-hidden="true">▲</i></div>
       </div>
     </section>
 
@@ -96,6 +97,7 @@
         <h1 id="pause-title" tabindex="-1">Paused</h1>
         <div class="result-actions">
           <button id="resume" class="primary">Resume match</button>
+          <button id="practice-match" class="secondary" data-start hidden>Start match</button>
           <button id="reconnect" class="secondary" aria-controls="pause-pairing" aria-expanded="false">Reconnect phones</button>
         </div>
         <div id="pause-pairing" hidden>
@@ -117,6 +119,16 @@
       <div class="controller-buttons">
         <button class="secondary recalibrate" disabled>Recalibrate</button>
         <label>Sensitivity <input type="range" min="0.65" max="1.75" value="1" step="0.05"></label>
+      </div>
+      <div class="tilt-preview">
+        <div><strong>Movement preview</strong><span class="tilt-direction">Waiting for phone</span>
+          <details class="tilt-settings"><summary>Motion options</summary>
+            <label><input type="checkbox" name="reverseX"> Reverse left / right</label>
+            <label><input type="checkbox" name="reverseZ"> Reverse up / down</label>
+            <label><input type="checkbox" name="buttonAThrows"> Use A to throw instead of flicking</label>
+          </details>
+        </div>
+        <div class="tilt-meter" aria-hidden="true"><i class="tilt-dot"></i></div>
       </div>
     </article>
   </template>

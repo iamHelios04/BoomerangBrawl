@@ -80,3 +80,49 @@ test('portrait pitch is responsive near vertical and repeated samples expire', (
   motion.ingest(frame({ y: -8.5, z: 4.9, timestamp: 520 }), 1300);
   assert.deepEqual(motion.input(1300), { inactive: true });
 });
+
+test('normalized diagonal input is bounded and each axis can be reversed independently', () => {
+  const motion = calibrated();
+  for (let t = 240; t <= 500; t += 20) {
+    motion.ingest(frame({ x: 5, y: -5, z: 6.8, timestamp: t }), t);
+  }
+  const diagonal = motion.input(500);
+  assert.ok(diagonal.x > 0.65 && diagonal.z > 0.65);
+  assert.ok(Math.hypot(diagonal.x, diagonal.z) <= 1 + 1e-9);
+  motion.reverseZ = true;
+  for (let t = 520; t <= 660; t += 20) {
+    motion.ingest(frame({ x: 5, y: -5, z: 6.8, timestamp: t }), t);
+  }
+  const reversed = motion.input(660);
+  assert.ok(reversed.x > 0.65 && reversed.z < -0.65);
+});
+
+test('strong flick preserves the previously committed throw direction', () => {
+  const motion = calibrated();
+  for (let t = 240; t <= 460; t += 20) {
+    motion.ingest(frame({ x: 4, z: 9, timestamp: t }), t);
+  }
+  const angle = motion.input(460).angle;
+  motion.ingest(frame({ x: -6, y: 4, z: 7.1, spin: 8, timestamp: 480 }), 480);
+  const flick = motion.input(480);
+  assert.ok(flick.throw);
+  assert.equal(flick.angle, angle);
+  assert.equal(flick.x, 0);
+  assert.equal(flick.z, 0);
+  for (let t = 500; t <= 850; t += 20) motion.ingest(frame({ timestamp: t }), t);
+  assert.equal(motion.input(850).angle, angle);
+  assert.equal(motion.input(850).x, 0);
+});
+
+test('button throw mode maps native A to throw and ignores automatic flicks', () => {
+  const motion = calibrated();
+  motion.buttonAThrows = true;
+  motion.ingest(frame({ spin: 9, timestamp: 240 }), 240);
+  assert.ok(!motion.input(240).throw);
+  motion.ingest({ control: { buttonA: 1 } }, 260);
+  assert.ok(motion.input(260).throw);
+  motion.ingest({ control: { buttonA: 1 } }, 280);
+  assert.ok(!motion.input(280).throw);
+  motion.ingest({ control: { buttonA: 0, buttonB: 1 } }, 300);
+  assert.ok(motion.input(300).dodge);
+});

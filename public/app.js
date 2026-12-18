@@ -1,4 +1,4 @@
-import { createMatch, stepMatch, STEP, TARGET } from './game.js';
+import { aimPath, createMatch, stepMatch, STEP, TARGET } from './game.js';
 import { KEYMAP, keyboardInput } from './input.js';
 import { Motion } from './motion.js';
 import { ArenaView } from './render.js';
@@ -59,6 +59,7 @@ const diagnostics = [];
 const hud = [0, 1].map(index => ({
   name: byId('name-' + index), score: byId('score-' + index), pips: byId('pips-' + index),
   ready: byId('ready-' + index), input: byId('input-' + index),
+  direction: byId('direction-' + index),
 }));
 
 function useFallback(message) {
@@ -109,6 +110,18 @@ function paintFallback(now) {
   ctx.strokeRect(x, y, 18 * scale, 10.6 * scale);
   for (const player of match.players) {
     const [px, py] = unit(player.x, player.z);
+    if (!player.disc && !player.cooldown) {
+      ctx.beginPath();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = player.id ? '#ff9b62' : '#64dcff';
+      ctx.lineWidth = 2;
+      aimPath(player, player.aiming ? undefined : 3.5).forEach((point, index) => {
+        if (index === 0) ctx.moveTo(...unit(point.x, point.z));
+        else ctx.lineTo(...unit(point.x, point.z));
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.fillStyle = configs[player.id].body;
     ctx.strokeStyle = player.id ? '#ff9b62' : '#64dcff';
     ctx.lineWidth = 3;
@@ -147,9 +160,13 @@ for (let i = 0; i < 2; i++) {
   qrImage.alt = 'Pair ' + teams[i] + ' CoMote controller';
   const calibration = card.querySelector('.recalibrate');
   calibration.addEventListener('click', () => motion[i].beginCalibration());
-  card.querySelector('input').addEventListener('input', event => { motion[i].sensitivity = Number(event.target.value); });
+  card.querySelector('input[type="range"]').addEventListener('input', event => { motion[i].sensitivity = Number(event.target.value); });
+  for (const name of ['reverseX', 'reverseZ', 'buttonAThrows']) {
+    card.querySelector('[name="' + name + '"]').addEventListener('change', event => { motion[i][name] = event.target.checked; });
+  }
   $('#controller-cards').append(card);
-  cards.push({ qrImage, calibration, badge: card.querySelector('.status-tag'), endpoint: card.querySelector('.endpoint'), link: card.querySelector('.pair-link') });
+  cards.push({ qrImage, calibration, badge: card.querySelector('.status-tag'), endpoint: card.querySelector('.endpoint'),
+    link: card.querySelector('.pair-link'), direction: card.querySelector('.tilt-direction'), dot: card.querySelector('.tilt-dot') });
 
   const reading = document.createElement('article');
   reading.className = 'card ' + teamClass[i];
@@ -272,16 +289,27 @@ function formatVector(vector) {
   return vector ? [vector.x, vector.y, vector.z].map(value => value.toFixed(2)).join('  ') : '—';
 }
 
+function directionName(x, z) {
+  if (Math.hypot(x, z) < 0.07) return 'Centered · stopped';
+  const names = ['Right', 'Down-right', 'Down', 'Down-left', 'Left', 'Up-left', 'Up', 'Up-right'];
+  return names[(Math.round(Math.atan2(z, x) * 4 / Math.PI) + 8) % 8];
+}
+
 function refreshSensors(now) {
   for (const [i, controller] of motion.entries()) {
     const status = socketError[i] || controller.status(now);
-    const ready = !controller.input(now, false).inactive;
+    const normalized = controller.input(now, false);
+    const ready = !normalized.inactive;
     if (screen === 'lobby') {
       setText(cards[i].badge, status);
       cards[i].badge.classList.toggle('online', ready);
       cards[i].calibration.disabled = !controller.connected;
+      const x = normalized.x ?? 0;
+      const z = normalized.z ?? 0;
+      cards[i].dot.style.transform = 'translate(' + (x * 26).toFixed(1) + 'px,' + (z * 26).toFixed(1) + 'px)';
+      setText(cards[i].direction, ready ? normalized.aiming ? 'Aiming · stopped' : directionName(x, z)
+        : controller.connected ? 'Hold still to center' : 'Waiting for phone');
       if (!$('#diagnostics').hidden) {
-        const normalized = controller.input(now, false);
         setText(diagnostics[i], [
           'Accel  m/s²    ' + formatVector(controller.raw.accelerometer),
           'Gyro   rad/s   ' + formatVector(controller.raw.gyroscope),
@@ -326,9 +354,9 @@ function go(next) {
   refreshSensors(performance.now());
 }
 
-function begin() {
+function begin(practice = false) {
   sound.unlock();
-  match = createMatch();
+  match = createMatch({ practice });
   fxUntil = 0;
   slowShot = false;
   view?.reset();
@@ -340,8 +368,12 @@ function begin() {
     setText(hud[index].name, name);
   }
   go('arena');
-  readyUntil = performance.now() + 1600;
-  announce('Get ready', readyUntil - 450);
+  $('#practice-hint').hidden = !practice;
+  $('#practice-match').hidden = !practice;
+  setText($('#resume'), practice ? 'Resume practice' : 'Resume match');
+  readyUntil = practice ? 0 : performance.now() + 1600;
+  if (practice) $('#announcement').hidden = true;
+  else announce('Get ready', readyUntil - 450);
   paintHud();
 }
 
@@ -373,11 +405,13 @@ function announce(message, until) {
 
 function paintHud() {
   const remaining = Math.ceil(match.time - 1e-8);
-  setText($('#clock'), match.overtime ? 'OT' : Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0'));
-  setText($('#objective'), match.overtime ? 'NEXT HIT WINS' : 'FIRST TO ' + TARGET);
+  setText($('#clock'), match.practice ? '∞' : match.overtime ? 'OT' : Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0'));
+  setText($('#objective'), match.practice ? 'PRACTICE' : match.overtime ? 'NEXT HIT WINS' : 'FIRST TO ' + TARGET);
   for (const [i, player] of match.players.entries()) {
     setText(hud[i].score, player.score);
-    setText(hud[i].ready, player.disc ? player.disc.returning ? 'Returning' : 'Boomerang out' : player.cooldown ? 'Recovering' : 'Ready');
+    setText(hud[i].ready, player.disc ? player.disc.returning ? 'Returning' : 'Boomerang out' : player.cooldown ? 'Recovering' : player.aiming ? 'Aiming' : 'Ready');
+    hud[i].direction.style.transform = 'rotate(' + (player.angle + Math.PI / 2) + 'rad)';
+    hud[i].pips.hidden = match.practice;
     for (const [point, pip] of [...hud[i].pips.children].entries()) pip.classList.toggle('on', player.score > point);
   }
 }
@@ -395,12 +429,17 @@ function showResults() {
 function matchInputs(now) {
   return match.players.map((player, index) => {
     const keyboard = keyboardInput(KEYMAP[index], down, pressed, player, STEP);
-    const phone = motion[index].input(now);
+    const controller = motion[index];
+    const phone = controller.input(now);
     if (keyboard.active) {
       usedPhone[index] = false;
+      controller.angle = keyboard.angle ?? (keyboard.x || keyboard.z
+        ? Math.atan2(keyboard.z, keyboard.x) : player.angle);
       return keyboard;
     }
-    if (!phone.inactive) usedPhone[index] = true;
+    if (phone.aiming || phone.throw || phone.dodge || phone.catch || Math.hypot(phone.x ?? 0, phone.z ?? 0) > 0.07) {
+      usedPhone[index] = true;
+    }
     return usedPhone[index] ? phone : keyboard;
   });
 }
@@ -540,7 +579,7 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
   if (button.dataset.go) { sound.unlock(); go(button.dataset.go); }
-  if (button.hasAttribute('data-start')) begin();
+  if (button.hasAttribute('data-start')) begin(button.dataset.start === 'practice');
 });
 window.addEventListener('keydown', event => {
   if (screen !== 'arena') return;

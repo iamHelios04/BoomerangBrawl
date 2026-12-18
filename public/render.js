@@ -1,5 +1,5 @@
 import * as THREE from '/vendor/three.module.js';
-import { ARENA } from './game.js';
+import { aimPath, ARENA } from './game.js';
 
 export const TEAM = ['#64dcff', '#ff9b62'];
 const box = new THREE.BoxGeometry(1, 1, 1);
@@ -49,16 +49,17 @@ function field(scene) {
   const root = new THREE.Group();
   scene.add(root);
   const { x, z } = ARENA;
-  const navy = lit('#182a49');
-  const navyLight = lit('#253c63');
-  const gold = flat('#e6f2fc');
-  mesh(root, box, navy, 0, -0.62, 0, x * 2 + 1.15, 1, z * 2 + 1.15);
+  const navy = lit('#142642');
+  const navyLight = lit('#304970');
+  const gold = flat('#f7f3cf');
+  mesh(root, box, lit('#070f24'), 0, -0.93, 0, x * 2 + 1.35, 0.23, z * 2 + 1.28);
+  mesh(root, box, navy, 0, -0.55, 0, x * 2 + 1.15, 0.78, z * 2 + 1.15);
   mesh(root, box, navyLight, 0, -0.22, 0, x * 2 + 0.65, 0.29, z * 2 + 0.65);
   const columns = 18;
   const rows = 10;
   const tiles = new THREE.InstancedMesh(box, lit('#ffffff'), columns * rows);
   const dummy = new THREE.Object3D();
-  const tileColors = ['#253f61', '#294566', '#493947', '#4e3e4a'].map(value => new THREE.Color(value));
+  const tileColors = ['#203351', '#283f5e', '#463241', '#533c49'].map(value => new THREE.Color(value));
   for (let col = 0; col < columns; col++) {
     for (let row = 0; row < rows; row++) {
       const w = x * 2 / columns;
@@ -72,9 +73,10 @@ function field(scene) {
     }
   }
   root.add(tiles);
-  const center = flat('#70849e', 0.6);
-  groundMark(root, ring, center, 0, 0, 2.04);
-  groundMark(root, ring, center, 0, 0, 1.44);
+  const center = flat('#a8bdd3', 0.35);
+  groundMark(root, circle, flat('#131e39', 0.8), 0, 0, 1.67, 0.021);
+  groundMark(root, ring, center, 0, 0, 1.74);
+  groundMark(root, ring, flat('#f6df94', 0.35), 0, 0, 1.42);
   const midline = new THREE.InstancedMesh(box, center, 14);
   for (let i = 0; i < 14; i++) {
     dummy.position.set(0, 0.017, -z + (i + 0.5) * z / 7);
@@ -83,7 +85,7 @@ function field(scene) {
     midline.setMatrixAt(i, dummy.matrix);
   }
   root.add(midline);
-  const mark = mesh(root, discGeometry, flat('#f6df94', 0.67), 0, 0.003, 0, 0.74, 0.12, 0.74);
+  const mark = mesh(root, discGeometry, flat('#fff2a0'), 0, 0.035, 0, 0.78, 0.06, 0.78);
   mark.rotation.y = Math.PI;
   for (const side of [-1, 1]) {
     const accent = flat(TEAM[side < 0 ? 0 : 1]);
@@ -91,15 +93,26 @@ function field(scene) {
     mesh(root, box, accent, side * (x + 0.17), 0.23, 0, 0.11, 0.09, 2 * z);
     mesh(root, box, navyLight, side * (x + 0.19), 0.05, 0, 0.27, 0.32, 2 * z + 0.35);
     mesh(root, box, line, side * (x - 0.55), 0.015, 0, 0.045, 0.02, 2 * z - 0.86);
+    groundMark(root, circle, flat(TEAM[side < 0 ? 0 : 1], 0.11), side * 5.8, 0, 0.95);
     groundMark(root, ring, line, side * 5.8, 0, 0.94);
     for (const edge of [-1, 1]) {
       mesh(root, box, accent, side * x / 2, edge < 0 ? 0.31 : 0.12, edge * (z + 0.17), x, 0.08, 0.1);
       mesh(root, box, navyLight, side * x / 2, edge < 0 ? 0.13 : -0.035, edge * (z + 0.19), x, 0.28, 0.28);
+      mesh(root, box, line, side * x / 2, -0.33, edge * (z + 0.578), x - 0.19, 0.06, 0.035);
       const pillar = mesh(root, box, navy, side * (x + 0.23), 0.30, edge * (z + 0.23), 0.45, 0.88, 0.45);
       pillar.rotation.y = Math.PI / 4;
       mesh(root, box, gold, side * (x + 0.23), 0.75, edge * (z + 0.23), 0.25, 0.10, 0.25);
     }
   }
+  const tickMarks = new THREE.InstancedMesh(box, flat('#92b4d5', 0.3), 28);
+  for (let i = 0; i < 28; i++) {
+    const side = i < 14 ? -1 : 1;
+    dummy.position.set((i % 14 - 6.5) * 1.17, 0.014, side * (z - 0.45));
+    dummy.scale.set(0.052, 0.016, i % 3 ? 0.19 : 0.39);
+    dummy.updateMatrix();
+    tickMarks.setMatrixAt(i, dummy.matrix);
+  }
+  root.add(tickMarks);
   return root;
 }
 
@@ -235,6 +248,14 @@ export class ArenaView {
     this.arena = field(this.scene);
     this.plinths = [plinth(this.scene, 0, -1.3, 0.6), plinth(this.scene, 1, 1.6, -0.8)];
     this.fighters = [];
+    this.guides = TEAM.map(team => {
+      const guide = new THREE.InstancedMesh(box, flat(team, 0.7), 40);
+      guide.count = 0;
+      guide.frustumCulled = false;
+      guide.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.scene.add(guide);
+      return guide;
+    });
     this.discs = configs.map(config => {
       const root = new THREE.Group();
       this.scene.add(root);
@@ -308,7 +329,7 @@ export class ArenaView {
       this.renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
     }
     const aspect = w / h;
-    const halfHeight = mode === 'arena' ? Math.max(6.75, 10.65 / aspect) :
+    const halfHeight = mode === 'arena' ? Math.max(6.25, 10.50 / aspect) :
       mode === 'selection' ? Math.max(2.09, 3.55 / aspect) : Math.max(2.55, 3.55 / aspect);
     Object.assign(this.camera, { left: -halfHeight * aspect, right: halfHeight * aspect, top: halfHeight, bottom: -halfHeight });
     this.camera.updateProjectionMatrix();
@@ -361,10 +382,37 @@ export class ArenaView {
       marker.visible = pointer.visible = game;
       held.visible = !game || !player.disc;
       catchRing.visible = game && !!player.catch;
+      if (catchRing.visible) catchRing.scale.setScalar(1.15 + player.catch * 0.94);
+      this.drawGuide(i, game && match.winner === null && !player.disc && !player.cooldown && !player.hit ? player : null);
       this.drawDisc(i, game ? player.disc : null, time);
     }
     this.drawEffects(dt);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  drawGuide(index, player) {
+    const guide = this.guides[index];
+    guide.count = 0;
+    if (!player) return;
+    const path = aimPath(player, player.aiming ? undefined : 3.9);
+    guide.material.opacity = player.aiming ? 0.92 : 0.63;
+    for (let i = 1; i < path.length; i++) {
+      const start = path[i - 1];
+      const end = path[i];
+      const dx = end.x - start.x;
+      const dz = end.z - start.z;
+      const length = Math.hypot(dx, dz);
+      const angle = -Math.atan2(dz, dx);
+      const spacing = this.low ? 0.76 : 0.52;
+      for (let along = i === 1 ? 0.43 : 0.24; along < length && guide.count < 40; along += spacing) {
+        this.dummy.position.set(start.x + dx * along / length, 0.059, start.z + dz * along / length);
+        this.dummy.rotation.set(0, angle, 0);
+        this.dummy.scale.set(player.aiming ? 0.27 : 0.23, 0.018, player.aiming ? 0.09 : 0.065);
+        this.dummy.updateMatrix();
+        guide.setMatrixAt(guide.count++, this.dummy.matrix);
+      }
+    }
+    guide.instanceMatrix.needsUpdate = true;
   }
 
   drawDisc(index, disc, time) {

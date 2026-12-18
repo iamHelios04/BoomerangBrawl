@@ -113,6 +113,28 @@ input[type="range"] { width: clamp(65px, 8vw, 125px); accent-color: var(--team);
 .network, .fields label { display: grid; gap: 4px; color: var(--muted); font-size: .76rem; font-weight: 600; }
 select, input:not([type="range"]) { min-width: 0; color: var(--ink); background: #11192c; border: 1px solid var(--line); padding: 7px; border-radius: 5px; }
 .panel-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 17px; }
+.play-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 9px; }
+.tilt-preview {
+  display: flex; justify-content: space-between; gap: 12px; align-items: center;
+  margin-top: 14px; padding: 11px 12px; border: 1px solid #405071;
+  border-radius: 8px; background: #10182d;
+}
+.tilt-preview strong, .tilt-direction { display: block; font-size: .77rem; }
+.tilt-direction { margin-top: 4px; color: var(--team); font-weight: 720; }
+.tilt-settings { color: var(--muted); margin-top: 5px; font-size: .71rem; }
+.tilt-settings summary { cursor: pointer; }
+.tilt-settings label { display: inline-flex; align-items: center; gap: 4px; margin-right: 5px; white-space: nowrap; }
+.tilt-settings input { accent-color: var(--team); }
+.tilt-meter {
+  position: relative; flex: 0 0 70px; height: 70px; border: 1px solid #53688b; border-radius: 50%;
+  background: linear-gradient(90deg, transparent calc(50% - .5px), #3d5377 50%, transparent calc(50% + .5px)),
+    linear-gradient(transparent calc(50% - .5px), #3d5377 50%, transparent calc(50% + .5px)),
+    radial-gradient(circle, #233552 0 35%, #182542 36% 65%, #26344d 66%);
+}
+.tilt-dot {
+  position: absolute; left: calc(50% - 6px); top: calc(50% - 6px); width: 12px; height: 12px;
+  border-radius: 50%; background: var(--team); box-shadow: 0 0 11px var(--team);
+}
 #pair-status { color: var(--orange); margin-bottom: 13px; }
 #diagnostics { margin-top: 18px; }
 #diagnostics pre { margin: 9px 0 0; color: var(--muted); line-height: 1.5; white-space: pre-wrap; font-size: .75rem; }
@@ -131,9 +153,21 @@ input[type="color"] { cursor: pointer; width: 34px; height: 25px; padding: 2px 4
 .controls div { padding-top: 5px; }
 .controls b { color: var(--ink); }
 body[data-screen="arena"] #stage, body[data-screen="results"] #stage { inset: 145px 0 58px; height: auto; }
+body[data-screen="arena"], body[data-screen="results"] {
+  background:
+    radial-gradient(ellipse at 50% 48%, #273d67 0%, #131d35 47%, #0e1326 80%);
+}
+body[data-screen="arena"] #stage::before, body[data-screen="results"] #stage::before {
+  inset: 0 9%; border-radius: 0; opacity: .46;
+  background: repeating-linear-gradient(0deg, #8ba4cf12 0 1px, transparent 1px 34px),
+    repeating-linear-gradient(90deg, #8ba4cf12 0 1px, transparent 1px 34px);
+  mask-image: radial-gradient(ellipse, #000 15%, transparent 72%);
+}
 .play { min-height: calc(100svh - 72px); display: flex; flex-direction: column; justify-content: space-between; padding: 12px clamp(16px, 4vw, 64px) 15px; pointer-events: none; }
 .scoreboard { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; width: min(850px, 100%); margin: 0 auto; }
 .score, .clock { min-height: 58px; background: #172038ef; border: 1px solid var(--line); border-radius: 8px; }
+.score { background: linear-gradient(130deg, #283751 0%, #161f36 72%); }
+.clock { box-shadow: 0 3px 14px #060c2266; }
 .score { display: flex; justify-content: space-between; align-items: center; min-width: 0; gap: 8px; padding: 7px 14px; border-top: 3px solid var(--team); color: var(--team); }
 .score.player-orange { text-align: right; }
 .score strong, .clock strong { font-family: var(--display); font-variant-numeric: tabular-nums; font-size: 2rem; line-height: 1; }
@@ -155,6 +189,15 @@ body[data-screen="arena"] #stage, body[data-screen="results"] #stage { inset: 14
 .input-state { color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: .75rem; }
 .input-state:last-child { justify-content: flex-end; text-align: right; }
 .input-state b { color: var(--team); }
+.hud-direction {
+  width: 24px; height: 24px; display: inline-grid; place-content: center;
+  border: 1px solid #687b9a; border-radius: 50%; color: var(--team); font-size: .62rem; font-style: normal;
+}
+#practice-hint {
+  position: absolute; bottom: 58px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%;
+  text-align: center; color: var(--ink); background: #131d33ee; border: 1px solid var(--line); border-radius: 7px;
+  padding: 7px 12px; font-size: .76rem;
+}
 .overlay {
   position: fixed; z-index: 5; inset: 0; padding: 22px; display: grid; place-items: center;
   background: #070c1bb5;

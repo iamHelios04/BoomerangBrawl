@@ -12,6 +12,7 @@ export function keyboardInput(map, down, pressed, player, dt) {
   return {
     x: aim ? 0 : x, z: aim ? 0 : z,
     angle: aim ? player.angle + x * dt * 3.6 : undefined,
+    aiming: aim,
     throw: pressed.has(map.throw), dodge: pressed.has(map.dodge), catch: pressed.has(map.catch),
     active: !!(x || z || aim || pressed.has(map.throw) || pressed.has(map.catch) || pressed.has(map.dodge)),
   };

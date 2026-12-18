@@ -1,6 +1,11 @@
 export const STALE_MS = 650;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const magnitude = v => Math.hypot(v.x, v.y, v.z);
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+function unit(v) {
+  const size = magnitude(v) || 1;
+  return { x: v.x / size, y: v.y / size, z: v.z / size };
+}
 const vector = (v, bound) => v && ['x', 'y', 'z'].every(axis =>
   Number.isFinite(v[axis]) && Math.abs(v[axis]) <= bound)
   ? { x: v.x, y: v.y, z: v.z, timestamp: Number.isFinite(v.timestamp) ? v.timestamp : null }
@@ -28,6 +33,9 @@ export function validateFrame(packet, id) {
 
 export class Motion {
   sensitivity = 1;
+  reverseX = false;
+  reverseZ = false;
+  buttonAThrows = false;
 
   constructor(angle) {
     this.initialAngle = angle;
@@ -54,10 +62,14 @@ export class Motion {
     this.neutral = null;
     this.filter = null;
     this.samples = 0;
+    this.stillSince = null;
+    this.lastSteady = -Infinity;
     this.calibrationAt = null;
     this.calibrationFailed = false;
     this.x = this.z = 0;
     this.actions = {};
+    this.steerAt = -Infinity;
+    this.aimLock = -Infinity;
   }
 
   ingest(frame, now) {
@@ -78,7 +90,7 @@ export class Motion {
       for (const [button, value] of Object.entries(frame.control)) {
         if (button === 'aim') this.aim = !!value;
         if (value && !this.buttons[button]) {
-          const action = { buttonA: 'catch', buttonB: 'dodge' }[button] ?? button;
+          const action = { buttonA: this.buttonAThrows ? 'throw' : 'catch', buttonB: 'dodge' }[button] ?? button;
           if (action === 'recalibrate') this.beginCalibration();
           else if (action !== 'aim') this.actions[action] = now;
         }
@@ -86,72 +98,98 @@ export class Motion {
       }
     }
 
-    if (freshTilt) {
-      if (now - this.last > STALE_MS) this.beginCalibration();
-      const dt = clamp((now - this.last) / 1000, 0.006, 0.12);
-      this.last = now;
-      const gravity = (now - this.gravityAt < 350 ? this.raw.gravity : this.raw.accelerometer);
-      if (gravity) this.updateTilt(gravity, dt, now);
-    }
+    if (freshTilt && now - this.last > STALE_MS) this.beginCalibration();
+    if (this.actions.throw === now) this.aimLock = now + 150;
 
     if (freshGyro) {
       const gyro = this.raw.gyroscope;
       const dt = clamp((now - this.lastGyro) / 1000, 0, 0.05);
       this.lastGyro = now;
-      if (!this.neutral) return;
-      const strength = magnitude(gyro);
-      const threshold = 5.8 / Math.sqrt(this.sensitivity);
-      if (strength < threshold * 0.42) this.swingArmed = true;
-      if (strength >= threshold && this.swingArmed) {
-        this.swingArmed = false;
-        if (now - this.lastSwing >= 440) {
-          this.lastSwing = now;
-          this.actions.throw = now;
+      if (this.neutral) {
+        const strength = magnitude(gyro);
+        const yaw = dot(gyro, this.filter);
+        const threshold = 5.8;
+        if (strength < threshold * 0.42) this.swingArmed = true;
+        if (strength >= threshold && this.swingArmed) {
+          this.swingArmed = false;
+          const flick = !this.aim || strength ** 2 - yaw ** 2 >= threshold ** 2;
+          if (flick && !this.buttonAThrows && now - this.lastSwing >= 440) {
+            this.lastSwing = now;
+            this.actions.throw = now;
+            this.aimLock = now + 170;
+          }
         }
-      } else if (this.aim && strength < threshold) {
-        const gravity = this.filter;
-        const norm = magnitude(gravity) || 1;
-        const yaw = (gyro.x * gravity.x + gyro.y * gravity.y + gyro.z * gravity.z) / norm;
-        if (Math.abs(yaw) > 0.14) this.angle -= yaw * dt * 1.25 * this.sensitivity;
+        if (this.aim && now >= this.aimLock) {
+          if (Math.abs(yaw) > 0.14) {
+            const speed = clamp(yaw, -3.2, 3.2);
+            this.angle = Math.atan2(Math.sin(this.angle - speed * dt), Math.cos(this.angle - speed * dt));
+          }
+        }
       }
+    }
+
+    if (freshTilt) {
+      const dt = clamp((now - this.last) / 1000, 0.006, 0.12);
+      this.last = now;
+      const gravity = now - this.gravityAt < 350 ? this.raw.gravity : this.raw.accelerometer;
+      if (gravity) this.updateTilt(gravity, dt, now);
     }
   }
 
   updateTilt(gravity, dt, now) {
     this.calibrationAt ??= now;
-    const still = Math.abs(magnitude(gravity) - 9.81) < 2.8 &&
-      (now - this.lastGyro > 200 || magnitude(this.raw.gyroscope) < 0.9);
+    const plausible = Math.abs(magnitude(gravity) - 9.81) < 2.5;
+    const sample = unit(gravity);
     if (!this.neutral) {
+      const still = plausible && (now - this.lastGyro > 200 || magnitude(this.raw.gyroscope) < 0.65);
       if (!still) {
         this.samples = 0;
+        this.stillSince = null;
         if (now - this.calibrationAt > 2000) this.calibrationFailed = true;
         return;
       }
-      if (!this.samples) this.filter = { ...gravity };
+      if (!this.samples || dot(this.filter, sample) < Math.cos(4 * Math.PI / 180)) {
+        this.stillSince = now;
+        this.samples = 0;
+        this.filter = { ...sample };
+      }
       this.samples++;
-      for (const axis of ['x', 'y', 'z']) this.filter[axis] += (gravity[axis] - this.filter[axis]) / this.samples;
-      if (this.samples >= 12) {
-        this.neutral = { ...this.filter };
+      for (const axis of ['x', 'y', 'z']) this.filter[axis] += (sample[axis] - this.filter[axis]) / this.samples;
+      if (this.samples >= 8 && now - this.stillSince >= 210) {
+        const n = this.neutral = unit(this.filter);
+        this.right = unit({ x: 1 - n.x * n.x, y: -n.x * n.y, z: -n.x * n.z });
+        this.forward = unit({ x: 0, y: -n.z, z: n.y });
+        this.lastSteady = now;
         this.calibrationFailed = false;
+      } else if (now - this.calibrationAt > 2000) {
+        this.calibrationFailed = true;
       }
       return;
     }
 
-    const alpha = 1 - Math.exp(-dt * 16);
-    this.filter.x += alpha * (gravity.x - this.filter.x);
-    this.filter.y += alpha * (gravity.y - this.filter.y);
-    this.filter.z += alpha * (gravity.z - this.filter.z);
-    const normalize = delta => {
-      const scaled = delta * this.sensitivity / 5;
-      return Math.sign(scaled) * clamp((Math.abs(scaled) - 0.13) / 0.87, 0, 1);
-    };
-    this.x = normalize(this.filter.x - this.neutral.x);
-    // Project onto the pitch tangent so portrait grips still work near vertical.
-    const { y, z } = this.neutral;
-    const pitchLength = Math.hypot(y, z) || 1;
-    const pitch = ((y - this.filter.y) * z - (z - this.filter.z) * y) / pitchLength;
-    this.z = normalize(pitch * (Math.sign(z) || 1));
-    if (!this.aim && Math.hypot(this.x, this.z) > 0.03) this.angle = Math.atan2(this.z, this.x);
+    if (now < this.aimLock || !plausible) {
+      if (now - this.lastSteady > 140) this.x = this.z = 0;
+      return;
+    }
+    this.lastSteady = now;
+    const alpha = 1 - Math.exp(-dt * 23);
+    for (const axis of ['x', 'y', 'z']) this.filter[axis] += alpha * (sample[axis] - this.filter[axis]);
+    const upright = Math.max(0.18, dot(this.filter, this.neutral));
+    const tiltX = Math.atan2(dot(this.filter, this.right), upright) * (this.reverseX ? -1 : 1);
+    const tiltZ = Math.atan2(dot(this.filter, this.forward), upright) * (this.reverseZ ? -1 : 1);
+    const tilt = Math.hypot(tiltX, tiltZ);
+    const strength = clamp((tilt * this.sensitivity - 0.075) / 0.39, 0, 1) ** 1.35;
+    const scale = tilt ? strength / tilt : 0;
+    this.x = tiltX * scale;
+    this.z = tiltZ * scale;
+
+    // Only deliberate motion steers the throw. Releasing tilt keeps the last heading.
+    if (!this.aim && strength > 0.16) {
+      const target = Math.atan2(this.z, this.x);
+      const delta = Math.atan2(Math.sin(target - this.angle), Math.cos(target - this.angle));
+      this.angle = now - this.steerAt > 130 ? target : this.angle + delta * alpha;
+      this.steerAt = now;
+    }
   }
 
   status(now) {
@@ -165,7 +203,8 @@ export class Motion {
 
   input(now, consume = true) {
     if (!this.connected || !this.neutral || now - this.last > STALE_MS) return { inactive: true };
-    const input = { x: this.aim ? 0 : this.x, z: this.aim ? 0 : this.z, angle: this.angle };
+    const stationary = this.aim || now < this.aimLock;
+    const input = { x: stationary ? 0 : this.x, z: stationary ? 0 : this.z, angle: this.angle, aiming: this.aim };
     if (consume) {
       for (const action of ['throw', 'catch', 'dodge']) input[action] = now - this.actions[action] <= 240;
       this.actions = {};
