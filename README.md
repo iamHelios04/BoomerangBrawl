@@ -1,0 +1,44 @@
+# Boomerang Brawl
+
+**Throw. Dodge. Catch. Repeat.** A local two-player arcade game. Land five hits or lead at the end of 60 seconds. A tie goes to sudden death.
+
+## Start
+
+Requires Node.js 20+ and a current desktop browser. Use a WebGL 2-capable browser for the 3D arena.
+
+```sh
+npm ci
+npm start
+```
+
+Open [http://localhost:8080](http://localhost:8080). Choose **Play with keyboard** for the quickest demo. Customize both fighters and start a match. Use **Rematch** to keep the same fighters and controllers.
+
+## Pair phones
+
+1. Install [CoMote](https://apps.ismm.ircam.fr/comote) on each iOS or Android phone. Join the same Wi-Fi or hotspot as the computer.
+2. Open **Play brawl**. In CoMote, scan the Blue QR on one phone and the Orange QR on the other. Allow camera and local network access if prompted. Use the v3 format.
+3. Open the Brawl controls in CoMote’s WebView. Hold each phone in portrait at a comfortable neutral angle until its lobby card is ready. **Show diagnostics** displays the raw readings and processed controls. Recalibrate when changing your grip.
+4. Choose fighters and start. You can use a phone for one side and the keyboard for the other.
+
+| Action | Blue | Orange | CoMote |
+| --- | --- | --- | --- |
+| Move and face | WASD | Arrow keys | Tilt from the calibrated position |
+| Aim in place | Hold Q, then A/D | Hold O, then ←/→ | Hold Aim and rotate around the vertical axis |
+| Throw | F | J | Small wrist flick or Throw |
+| Catch | G | K | Catch |
+| Dodge | H | L | Dodge |
+| Pause | Esc | Esc | Use the match’s Pause button |
+
+Catch just before your boomerang comes back to reload instantly. If your hands are free, a timed catch can also intercept the other player’s shot. Dodge briefly avoids hits. Wall banks and the return flight can both score.
+
+## Troubleshooting
+
+- **Phone fails to connect** · Pick the reachable local address in the lobby. Check that both devices use the same LAN, allow Node incoming access if macOS asks, and avoid guest Wi-Fi that isolates clients. If the network changed, restart the server and scan again. Use `LAN_IP=192.168.0.20 npm start` to select your actual LAN address explicitly.
+- **Connected without motion** · Keep CoMote open, select v3, and enable its sensor stream. **Show diagnostics** helps identify missing acceleration or gyro. Use the touch Throw button or keyboard if the gyro is unavailable. When a stream stops, keyboard controls remain active. Open **Pause → Reconnect phones** to rescan a code without ending the match.
+- **Tilt drifts** · Recalibrate while holding the phone still. Use the sensitivity slider to adjust tilt and flick thresholds.
+- **Low frame rate** · Toggle **Low graphics** for a maximum 896 × 504 buffer and fewer effects. Normal mode caps the buffer at 1280 × 720. When WebGL 2 is unavailable, the match uses a simple 2D view.
+- **Port in use** · Run `PORT=8081 npm start` and use the address printed by the server.
+
+The server runs locally. CoMote uses native raw WebSocket and the official helper’s QR format. See [IRCAM’s v3 format](https://ircam-ismm.github.io/como/format/v3.html) and [WebView API](https://ircam-ismm.github.io/como/comote/webview-api.html).
+
+Run `npm test` for the automated suite. See [TEST_PLAN.md](TEST_PLAN.md) for the demo and device checks.

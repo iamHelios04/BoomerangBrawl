@@ -71,3 +71,12 @@ test('calibration shows unstable input and can recover', () => {
   for (let t = 2300; t < 2540; t += 20) motion.ingest(frame({ timestamp: t }), t);
   assert.equal(motion.status(2540), 'Connected');
 });
+
+test('portrait pitch is responsive near vertical and repeated samples expire', () => {
+  const motion = new Motion(0);
+  for (let t = 0; t <= 220; t += 20) motion.ingest(frame({ y: -9.81, z: 0, timestamp: t }), t);
+  for (let t = 240; t <= 520; t += 20) motion.ingest(frame({ y: -8.5, z: 4.9, timestamp: t }), t);
+  assert.ok(motion.input(520).z < -0.65);
+  motion.ingest(frame({ y: -8.5, z: 4.9, timestamp: 520 }), 1300);
+  assert.deepEqual(motion.input(1300), { inactive: true });
+});

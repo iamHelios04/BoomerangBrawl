@@ -30,15 +30,16 @@ export function intersects(x1, z1, x2, z2, x, z, radius) {
   return (x1 + dx * fraction - x) ** 2 + (z1 + dz * fraction - z) ** 2 <= radius ** 2;
 }
 
-function finish(match, player, x, z) {
+function finish(match, player, x, z, shot = false) {
   match.winner = player.id;
-  match.events.push({ type: 'win', id: player.id, x, z });
+  match.events.push({ type: 'win', id: player.id, x, z, shot });
 }
 
 function updatePlayer(match, player, input, dt) {
   for (const timer of ['cooldown', 'dashCooldown', 'dash', 'catch', 'catchCooldown', 'hit', 'throwTime']) {
     player[timer] = Math.max(0, player[timer] - dt);
   }
+  if (input.inactive) player.dash = player.catch = 0;
   let { x = 0, z = 0 } = input;
   const length = Math.hypot(x, z);
   if (length > 1) { x /= length; z /= length; }
@@ -56,7 +57,7 @@ function updatePlayer(match, player, input, dt) {
     player.catch = 0.24;
     player.catchCooldown = 0.82;
   }
-  if (player.dash && !input.inactive) {
+  if (player.dash) {
     x = player.dx * 3;
     z = player.dz * 3;
   }
@@ -130,7 +131,7 @@ function updateDisc(match, owner, target, dt) {
   owner.combo++;
   target.combo = 0;
   match.events.push({ type: 'hit', id: owner.id, combo: owner.combo, x: target.x, z: target.z });
-  if (match.overtime || owner.score >= TARGET) finish(match, owner, target.x, target.z);
+  if (match.overtime || owner.score >= TARGET) finish(match, owner, target.x, target.z, true);
 }
 
 export function stepMatch(match, inputs, dt = STEP) {

@@ -62,11 +62,15 @@ export class Motion {
 
   ingest(frame, now) {
     this.connected = true;
+    let freshTilt = false;
+    let freshGyro = false;
     for (const key of ['accelerometer', 'gyroscope', 'gravity']) {
       const value = frame[key];
       if (!value || (value.timestamp !== null && value.timestamp === this.seen[key])) continue;
       this.raw[key] = value;
       this.seen[key] = value.timestamp;
+      if (key === 'gyroscope') freshGyro = true;
+      else freshTilt = true;
       if (key === 'gravity') this.gravityAt = now;
     }
 
@@ -82,7 +86,7 @@ export class Motion {
       }
     }
 
-    if (frame.accelerometer || frame.gravity) {
+    if (freshTilt) {
       if (now - this.last > STALE_MS) this.beginCalibration();
       const dt = clamp((now - this.last) / 1000, 0.006, 0.12);
       this.last = now;
@@ -90,7 +94,7 @@ export class Motion {
       if (gravity) this.updateTilt(gravity, dt, now);
     }
 
-    if (frame.gyroscope) {
+    if (freshGyro) {
       const gyro = this.raw.gyroscope;
       const dt = clamp((now - this.lastGyro) / 1000, 0, 0.05);
       this.lastGyro = now;
@@ -136,12 +140,17 @@ export class Motion {
     const alpha = 1 - Math.exp(-dt * 16);
     this.filter.x += alpha * (gravity.x - this.filter.x);
     this.filter.y += alpha * (gravity.y - this.filter.y);
+    this.filter.z += alpha * (gravity.z - this.filter.z);
     const normalize = delta => {
       const scaled = delta * this.sensitivity / 5;
       return Math.sign(scaled) * clamp((Math.abs(scaled) - 0.13) / 0.87, 0, 1);
     };
     this.x = normalize(this.filter.x - this.neutral.x);
-    this.z = normalize(this.neutral.y - this.filter.y);
+    // Project onto the pitch tangent so portrait grips still work near vertical.
+    const { y, z } = this.neutral;
+    const pitchLength = Math.hypot(y, z) || 1;
+    const pitch = ((y - this.filter.y) * z - (z - this.filter.z) * y) / pitchLength;
+    this.z = normalize(pitch * (Math.sign(z) || 1));
     if (!this.aim && Math.hypot(this.x, this.z) > 0.03) this.angle = Math.atan2(this.z, this.x);
   }
 
