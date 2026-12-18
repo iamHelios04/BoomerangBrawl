@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1326">
+  <title>Boomerang Brawl · Touch controller</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="phone touch-phone">
+  <main>
+    <header class="touch-header"><i class="brand-mark" aria-hidden="true"></i><strong>BOOMERANG BRAWL</strong><span id="touch-side"></span></header>
+    <p id="touch-status" role="status">Connecting…</p>
+    <button id="touch-retry" class="secondary" hidden>Try again</button>
+    <div class="touch-layout">
+      <div class="touch-move">
+        <p>Drag to move</p>
+        <div id="thumbstick" aria-label="Movement thumbstick">
+          <b aria-hidden="true">▲</b><b aria-hidden="true">▶</b><b aria-hidden="true">▼</b><b aria-hidden="true">◀</b>
+          <i id="thumb" aria-hidden="true"></i>
+        </div>
+      </div>
+      <fieldset class="touch-actions" disabled>
+        <button type="button" data-action="throw">Throw</button>
+        <button type="button" data-action="catch">Catch</button>
+        <button type="button" data-action="dodge">Dodge</button>
+      </fieldset>
+    </div>
+    <p class="touch-help">Throws automatically aim at your rival.</p>
+  </main>
+  <script type="module" src="/touch.js"></script>
+</body>
+</html>

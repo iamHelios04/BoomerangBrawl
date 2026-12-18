@@ -18,6 +18,7 @@ const model = i => page.locator('.fighter').nth(i);
 const waitText = async (selector, value, options = {}) =>
   page.waitForFunction(([selector, value]) => document.querySelector(selector)?.textContent === value, [selector, value], options);
 const phones = [];
+const touchScreens = [];
 let stream;
 try {
   await page.goto(base + '/?debug');
@@ -26,6 +27,7 @@ try {
   assert.equal(await page.locator('#graphics-error').isHidden(), true);
   await snapshot('menu');
   await page.getByRole('button', { name: 'Play brawl' }).click();
+  await page.getByRole('button', { name: 'CoMote motion' }).click();
   await page.locator('.controller img[src]').nth(1).waitFor();
   await page.getByRole('button', { name: 'Show diagnostics' }).click();
   const pair = await (await fetch(base + '/api/pair')).json();
@@ -140,10 +142,43 @@ try {
   await phonePage.waitForFunction(() => window.demoEvents.length === 2);
   assert.deepEqual(await phonePage.evaluate(() => window.demoEvents), [['catch', '1'], ['catch', '0']]);
   await phonePage.close();
+
+  await page.getByRole('button', { name: 'Play brawl' }).click();
+  await page.getByRole('button', { name: 'Touch controls' }).click();
+  await page.waitForFunction(() => document.querySelector('.pair-link').getAttribute('href')?.includes('/touch.html'));
+  for (const player of pair.players) {
+    const location = new URL(player.touch.link);
+    location.host = new URL(base).host;
+    const touchPage = await browser.newPage({ viewport: { width: 390, height: 740 }, isMobile: true, hasTouch: true });
+    touchScreens.push(touchPage);
+    await touchPage.goto(location.href);
+    await touchPage.getByText('Connected', { exact: true }).waitFor();
+  }
+  await waitText('.controller.player-blue .status-tag', 'Touch connected');
+  await waitText('.controller.player-orange .status-tag', 'Touch connected');
+  await snapshot('touch-lobby');
+  await page.getByRole('button', { name: 'Practice controls' }).click();
+  await waitText('#objective', 'PRACTICE');
+  const controller = touchScreens[0];
+  if (screenshotDir) await controller.screenshot({ path: join(screenshotDir, 'phone-touch.png') });
+  const touchSession = await controller.context().newCDPSession(controller);
+  const stick = await controller.locator('#thumbstick').boundingBox();
+  const stickPoint = { x: stick.x + stick.width / 2, y: stick.y + stick.height * 0.2, id: 1 };
+  const throwButton = await controller.getByRole('button', { name: 'Throw' }).boundingBox();
+  const throwPoint = { x: throwButton.x + throwButton.width / 2, y: throwButton.y + throwButton.height / 2, id: 2 };
+  const initialDirection = await page.locator('#direction-0').getAttribute('style');
+  await touchSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stickPoint] });
+  await page.waitForFunction(previous => document.querySelector('#direction-0').getAttribute('style') !== previous, initialDirection);
+  await touchSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stickPoint, throwPoint] });
+  await touchSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await waitText('#score-0', '1');
+  await controller.close();
+  await page.waitForFunction(() => document.querySelector('#input-0').textContent.startsWith('WASD'));
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ browser: browser.version(), gpu, flow: 'menu, lobby, two sensor streams, direction preview and reversal, customization, practice and aim, motion hit, keyboard match, results, rematch, resize, pause and reconnect, touch bridge', errors }, null, 2));
+  console.log(JSON.stringify({ browser: browser.version(), gpu, flow: 'full match and rematch, two CoMote streams and touch bridge, two browser touch players, multitouch movement and auto-aimed scoring, disconnect fallback', errors }, null, 2));
 } finally {
   clearInterval(stream);
   for (const phone of phones) phone.close();
+  for (const page of touchScreens) if (!page.isClosed()) await page.close();
   await browser.close();
 }

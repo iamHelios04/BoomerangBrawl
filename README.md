@@ -13,10 +13,18 @@ npm start
 
 Open [http://localhost:8080](http://localhost:8080). Choose **Play with keyboard** for the quickest demo. Customize both fighters and start a match. Use **Rematch** to keep the same fighters and controllers.
 
-## Pair phones
+## Play with phone touch controls
+
+1. Put your phone and Mac on the same Wi-Fi. On the Mac choose **Play brawl → Touch controls**.
+2. Use your phone’s regular Camera app to scan your color’s QR code, then open the page it shows. For two phones, scan a different color on each.
+3. When the Mac says **Touch connected**, choose **Practice controls** for an untimed round or start a match.
+
+Drag the thumbstick to move in the direction you see on the Mac. Tap **Throw** to aim at your rival automatically. **Catch** and **Dodge** have their own buttons. Dodge follows the stick while moving and retreats from your rival when the stick is centered.
+
+## Pair CoMote controllers
 
 1. Install [CoMote](https://apps.ismm.ircam.fr/comote) on each iOS or Android phone. Join the same Wi-Fi or hotspot as the computer.
-2. Open **Play brawl**. In CoMote, scan the Blue QR on one phone and the Orange QR on the other. Allow camera and local network access if prompted. Use the v3 format.
+2. Open **Play brawl → CoMote motion**. In CoMote, scan the Blue QR on one phone and the Orange QR on the other. Allow camera and local network access if prompted. Use the v3 format.
 3. Open the Brawl controls in CoMote’s WebView. Hold each phone in portrait at a comfortable neutral angle, then wait for **Connected**. Tilt gently and check the **Movement preview**. Use **Motion options** to reverse an axis or make CoMote’s **A** button throw instead of flicking. Use **Recalibrate** after changing your grip.
 4. Try **Practice controls** for an untimed session, or choose fighters and start a match. The dashed line shows the next throw. Hold Aim to see the longer path with wall banks. You can use a phone for one side and the keyboard for the other.
 

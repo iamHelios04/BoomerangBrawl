@@ -16,6 +16,7 @@ const defaults = [
 const speciesColors = { Panda: '#ddd8f5', Dinosaur: '#63d1a3', Robot: '#91b5fd' };
 const configs = defaults.map(value => ({ ...value }));
 const motion = [new Motion(0), new Motion(Math.PI)];
+const touch = [null, null];
 const usedPhone = [false, false];
 const sound = new Sound();
 const canvas = $('#world');
@@ -45,6 +46,7 @@ let resolutionSaver = false;
 let weakSamples = 0;
 let pairingRequest = 0;
 let hasPairing = false;
+let pairType = 'touch';
 let linkTimer;
 let socketError = ['', ''];
 
@@ -166,7 +168,8 @@ for (let i = 0; i < 2; i++) {
   }
   $('#controller-cards').append(card);
   cards.push({ qrImage, calibration, badge: card.querySelector('.status-tag'), endpoint: card.querySelector('.endpoint'),
-    link: card.querySelector('.pair-link'), direction: card.querySelector('.tilt-direction'), dot: card.querySelector('.tilt-dot') });
+    link: card.querySelector('.pair-link'), direction: card.querySelector('.tilt-direction'), dot: card.querySelector('.tilt-dot'),
+    instruction: card.querySelector('.pair-instruction'), settings: card.querySelector('.controller-buttons'), preview: card.querySelector('.tilt-preview') });
 
   const reading = document.createElement('article');
   reading.className = 'card ' + teamClass[i];
@@ -232,15 +235,16 @@ async function loadPairing(host = '') {
     }
     data.players.forEach((player, index) => {
       const card = cards[index];
+      const pairing = pairType === 'touch' ? player.touch : player;
       const pauseImage = document.querySelectorAll('#pause-pairing img')[index];
       for (const image of [card.qrImage, pauseImage]) {
         image.hidden = !data.hosts.length;
-        if (data.hosts.length) image.src = player.image;
+        if (data.hosts.length) image.src = pairing.image;
       }
-      card.link.href = player.link;
+      card.link.href = pairing.link;
       card.link.hidden = !data.hosts.length;
-      card.endpoint.textContent = data.hosts.length ? 'Device ID ' + (index + 1) + ' · ' + data.host : '';
-      card.endpoint.title = data.hosts.length ? player.endpoint : '';
+      card.endpoint.textContent = data.hosts.length ? pairType === 'touch' ? 'Thumbstick + auto-aim' : 'Device ID ' + (index + 1) + ' · ' + data.host : '';
+      card.endpoint.title = data.hosts.length ? pairing.endpoint ?? pairing.link : '';
     });
   } catch {
     if (number !== pairingRequest) return;
@@ -251,29 +255,41 @@ async function loadPairing(host = '') {
   }
 }
 
+function setControllerKind(index, kind) {
+  motion[index].disconnect();
+  motion[index].connected = kind === 'motion';
+  touch[index] = kind === 'touch' ? { x: 0, z: 0, at: -Infinity, actions: {} } : null;
+  if (kind) socketError[index] = '';
+}
+
 function connectLive() {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const socket = new WebSocket(protocol + '//' + location.host + '/live');
   socket.addEventListener('message', event => {
     const msg = JSON.parse(event.data);
     if (msg.type === 'state') {
-      msg.connected.forEach((connected, i) => { motion[i].connected = connected; });
+      msg.connected.forEach((connected, i) => setControllerKind(i, connected ? msg.kinds?.[i] ?? 'motion' : null));
       return;
     }
     const controller = motion[msg.index];
     if (!controller) return;
     if (msg.type === 'status') {
-      controller.disconnect();
-      controller.connected = msg.connected;
-      if (msg.connected) socketError[msg.index] = '';
+      setControllerKind(msg.index, msg.connected ? msg.kind : null);
     } else if (msg.type === 'sensor-error') {
-      if (!controller.connected) socketError[msg.index] = msg.message;
+      if (!controller.connected && !touch[msg.index]) socketError[msg.index] = msg.message;
     } else if (msg.type === 'frame') {
       controller.ingest(msg.frame, performance.now());
+    } else if (msg.type === 'touch-frame') {
+      const state = touch[msg.index];
+      if (!state) return;
+      state.at = performance.now();
+      state.x = msg.frame.x;
+      state.z = msg.frame.z;
+      if (msg.frame.action) state.actions[msg.frame.action] = state.at;
     }
   });
   socket.addEventListener('close', () => {
-    for (const controller of motion) controller.disconnect();
+    for (const [i] of motion.entries()) setControllerKind(i, null);
     socketError = ['Reconnecting…', 'Reconnecting…'];
     hasPairing = false;
     clearTimeout(linkTimer);
@@ -297,9 +313,11 @@ function directionName(x, z) {
 
 function refreshSensors(now) {
   for (const [i, controller] of motion.entries()) {
-    const status = socketError[i] || controller.status(now);
+    const touchReady = touch[i] && now - touch[i].at < 380;
+    const status = touch[i] ? touchReady ? 'Touch connected' : 'Waiting for touch controller' : socketError[i] || controller.status(now);
     const normalized = controller.input(now, false);
-    const ready = !normalized.inactive;
+    const motionReady = !normalized.inactive;
+    const ready = !!touchReady || motionReady;
     if (screen === 'lobby') {
       setText(cards[i].badge, status);
       cards[i].badge.classList.toggle('online', ready);
@@ -307,25 +325,25 @@ function refreshSensors(now) {
       const x = normalized.x ?? 0;
       const z = normalized.z ?? 0;
       cards[i].dot.style.transform = 'translate(' + (x * 26).toFixed(1) + 'px,' + (z * 26).toFixed(1) + 'px)';
-      setText(cards[i].direction, ready ? normalized.aiming ? 'Aiming · stopped' : directionName(x, z)
+      setText(cards[i].direction, motionReady ? normalized.aiming ? 'Aiming · stopped' : directionName(x, z)
         : controller.connected ? 'Hold still to center' : 'Waiting for phone');
       if (!$('#diagnostics').hidden) {
         setText(diagnostics[i], [
           'Accel  m/s²    ' + formatVector(controller.raw.accelerometer),
           'Gyro   rad/s   ' + formatVector(controller.raw.gyroscope),
           'Gravity m/s²   ' + formatVector(controller.raw.gravity),
-          'Move X/Z       ' + (ready ? normalized.x.toFixed(2) + '  ' + normalized.z.toFixed(2) : '0  0'),
-          'Aim / mode     ' + (ready ? (normalized.angle * 180 / Math.PI).toFixed(0) + '° / ' + (controller.aim ? 'aim' : 'move') : '—'),
+          'Move X/Z       ' + (motionReady ? normalized.x.toFixed(2) + '  ' + normalized.z.toFixed(2) : '0  0'),
+          'Aim / mode     ' + (motionReady ? (normalized.angle * 180 / Math.PI).toFixed(0) + '° / ' + (controller.aim ? 'aim' : 'move') : '—'),
           'Last flick     ' + (Number.isFinite(controller.lastSwing) ? ((now - controller.lastSwing) / 1000).toFixed(1) + ' s ago' : '—'),
         ].join('\n'));
       }
     } else if (screen === 'fighters') {
       const source = fighterCards[i].querySelector('.fighter-source');
-      setText(source, ready ? 'CoMote ready' : 'Keyboard');
+      setText(source, touchReady ? 'Touch ready' : motionReady ? 'CoMote ready' : 'Keyboard');
       source.classList.toggle('online', ready);
     } else if (screen === 'arena') {
       const disconnected = usedPhone[i] ? ' · phone offline' : '';
-      setText(hud[i].input, ready ? 'CoMote connected' : controller.connected ? status + ' · keyboard' : keyboardLabel[i] + disconnected);
+      setText(hud[i].input, touchReady ? 'Touch · auto-aim' : motionReady ? 'CoMote connected' : controller.connected || touch[i] ? status + ' · keyboard' : keyboardLabel[i] + disconnected);
       if (paused && !$('#pause-pairing').hidden) {
         setText(document.querySelectorAll('#pause-pairing figcaption')[i], teams[i] + ' · ' + status);
       }
@@ -364,6 +382,7 @@ function begin(practice = false) {
     usedPhone[index] = false;
     controller.angle = index ? Math.PI : 0;
     controller.actions = {};
+    if (touch[index]) touch[index].actions = {};
     const name = configs[index].name.trim() || configs[index].kind;
     setText(hud[index].name, name);
   }
@@ -392,7 +411,10 @@ function togglePause(value) {
     $('#reconnect').setAttribute('aria-expanded', 'false');
     $('#pause').focus();
     sound.unlock();
-    for (const controller of motion) controller.actions = {};
+    for (const [index, controller] of motion.entries()) {
+      controller.actions = {};
+      if (touch[index]) touch[index].actions = {};
+    }
   }
 }
 
@@ -431,11 +453,26 @@ function matchInputs(now) {
     const keyboard = keyboardInput(KEYMAP[index], down, pressed, player, STEP);
     const controller = motion[index];
     const phone = controller.input(now);
+    const direct = touch[index];
     if (keyboard.active) {
       usedPhone[index] = false;
       controller.angle = keyboard.angle ?? (keyboard.x || keyboard.z
         ? Math.atan2(keyboard.z, keyboard.x) : player.angle);
       return keyboard;
+    }
+    if (direct) {
+      usedPhone[index] = true;
+      const rival = match.players[1 - index];
+      const angle = Math.atan2(rival.z - player.z, rival.x - player.x);
+      const { x, z, actions } = direct;
+      direct.actions = {};
+      if (now - direct.at >= 380) return { inactive: true };
+      return {
+        x, z, angle, dodgeAngle: angle + Math.PI,
+        throw: now - actions.throw <= 240,
+        catch: now - actions.catch <= 240,
+        dodge: now - actions.dodge <= 240,
+      };
     }
     if (phone.aiming || phone.throw || phone.dodge || phone.catch || Math.hypot(phone.x ?? 0, phone.z ?? 0) > 0.07) {
       usedPhone[index] = true;
@@ -544,6 +581,31 @@ function tick(now) {
 }
 
 $('#network').addEventListener('change', event => loadPairing(event.target.value));
+for (const button of document.querySelectorAll('[data-pair-type]')) {
+  button.addEventListener('click', () => {
+    if (pairType === button.dataset.pairType) return;
+    pairType = button.dataset.pairType;
+    const isTouch = pairType === 'touch';
+    for (const option of document.querySelectorAll('[data-pair-type]')) option.setAttribute('aria-pressed', String(option === button));
+    setText($('#pair-help'), isTouch
+      ? 'On the same Wi-Fi, scan your color with your phone’s Camera app. Play with a thumbstick and three buttons.'
+      : 'On the same Wi-Fi, scan from inside CoMote. Hold your phone still, then check the movement preview.');
+    setText($('#pause-pair-help'), isTouch ? 'Scan your color with your phone’s Camera app.' : 'Rescan your CoMote code, then hold the phone still.');
+    $('#diagnostics-toggle').hidden = isTouch;
+    if (isTouch) {
+      $('#diagnostics').hidden = true;
+      $('#diagnostics-toggle').setAttribute('aria-expanded', 'false');
+      setText($('#diagnostics-toggle'), 'Show diagnostics');
+    }
+    for (const card of cards) {
+      card.qrImage.hidden = card.link.hidden = true;
+      card.settings.hidden = card.preview.hidden = isTouch;
+      setText(card.instruction, isTouch ? 'Scan with your phone camera' : 'Scan with CoMote');
+      setText(card.link, isTouch ? 'Open touch controller' : 'Open in CoMote');
+    }
+    loadPairing($('#network').value);
+  });
+}
 $('#refresh-pairing').addEventListener('click', () => loadPairing($('#network').value));
 $('#diagnostics-toggle').addEventListener('click', event => {
   const block = $('#diagnostics');

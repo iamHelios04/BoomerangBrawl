@@ -5,11 +5,20 @@ import { networkInterfaces } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as qr from '@ircam/comote-helpers/qrcode.js';
+import QRCode from 'qrcode';
 import { validateFrame } from './public/motion.js';
+
+const touchActions = new Set(['throw', 'catch', 'dodge']);
+function touchFrame(packet) {
+  if (!packet || ![packet.x, packet.z].every(value => Number.isFinite(value) && Math.abs(value) <= 1)) return null;
+  if (packet.action !== undefined && !touchActions.has(packet.action)) return null;
+  return { x: packet.x, z: packet.z, action: packet.action };
+}
 
 const files = new Map();
 for (const [name, type] of Object.entries({
   'index.html': 'text/html', 'phone.html': 'text/html', 'phone.js': 'text/javascript',
+  'touch.html': 'text/html', 'touch.js': 'text/javascript',
   'style.css': 'text/css', 'app.js': 'text/javascript', 'game.js': 'text/javascript',
   'motion.js': 'text/javascript', 'render.js': 'text/javascript', 'sound.js': 'text/javascript',
   'input.js': 'text/javascript',
@@ -26,7 +35,8 @@ export function addresses(interfaces = networkInterfaces()) {
 
 export function createApp({ getHosts = addresses } = {}) {
   const slots = [1, 2].map(number => ({
-    id: String(number), path: '/sensor/' + randomBytes(9).toString('hex'), socket: null, last: 0,
+    id: String(number), path: '/sensor/' + randomBytes(9).toString('hex'),
+    touchKey: randomBytes(9).toString('hex'), socket: null, last: 0,
   }));
   const pairing = new Map();
   const ws = new WebSocketServer({ noServer: true, maxPayload: 8192, perMessageDeflate: false });
@@ -47,7 +57,12 @@ export function createApp({ getHosts = addresses } = {}) {
         ws: { hostname: host, port, pathname: slot.path, autostart: true },
         webview: 'http://' + host + ':' + port + '/phone.html',
       };
-      return { link: qr.rawLink(config), image: await qr.dataURL(config), endpoint: 'ws://' + host + ':' + port + slot.path };
+      const touchLink = 'http://' + host + ':' + port + '/touch.html?key=' + slot.touchKey + '&player=' + slot.id;
+      const [image, touchImage] = await Promise.all([qr.dataURL(config), QRCode.toDataURL(touchLink)]);
+      return {
+        link: qr.rawLink(config), image, endpoint: 'ws://' + host + ':' + port + slot.path,
+        touch: { link: touchLink, image: touchImage },
+      };
     }));
   }
 
@@ -81,17 +96,21 @@ export function createApp({ getHosts = addresses } = {}) {
   });
 
   server.on('upgrade', (req, socket, head) => {
-    const index = slots.findIndex(slot => slot.path === req.url);
+    const kind = req.url.startsWith('/touch/') ? 'touch' : 'motion';
+    const index = slots.findIndex(slot => (kind === 'touch' ? '/touch/' + slot.touchKey : slot.path) === req.url);
     if (index < 0 && req.url !== '/live') { socket.destroy(); return; }
     ws.handleUpgrade(req, socket, head, client => {
       client.on('error', () => {});
       if (index < 0) {
         viewers.add(client);
         client.on('close', () => viewers.delete(client));
-        send(client, JSON.stringify({ type: 'state', connected: slots.map(slot => !!slot.socket) }));
+        send(client, JSON.stringify({
+          type: 'state', connected: slots.map(slot => !!slot.socket), kinds: slots.map(slot => slot.socket?.kind ?? null),
+        }));
         return;
       }
       const slot = slots[index];
+      client.kind = kind;
       let count = 0;
       let windowStart = Date.now();
       let badFrames = 0;
@@ -104,18 +123,22 @@ export function createApp({ getHosts = addresses } = {}) {
         if (++count > 180) { client.close(1008, 'Sensor flood'); return; }
         let frame = null;
         if (!binary) {
-          try { frame = validateFrame(JSON.parse(data.toString()), slot.id); } catch {}
+          try {
+            const packet = JSON.parse(data.toString());
+            frame = kind === 'touch' ? touchFrame(packet) : validateFrame(packet, slot.id);
+          } catch {}
         }
         if (!frame) {
           if (++badFrames >= 20) {
-            broadcast({ type: 'sensor-error', index, message: 'Use CoMote v3 and device ID ' + slot.id });
-            client.close(1008, 'Expected CoMote v3 and matching device ID');
+            if (kind === 'motion') broadcast({ type: 'sensor-error', index, message: 'Use CoMote v3 and device ID ' + slot.id });
+            client.close(1008, 'Invalid controller input');
           }
           return;
         }
         badFrames = 0;
         if (slot.socket !== client) {
-          if (slot.socket && now - slot.last <= 1000) {
+          const switchingToTouch = kind === 'touch' && slot.socket?.kind === 'motion';
+          if (slot.socket && now - slot.last <= 1000 && !switchingToTouch) {
             client.close(1008, 'Player already connected');
             return;
           }
@@ -124,10 +147,11 @@ export function createApp({ getHosts = addresses } = {}) {
             broadcast({ type: 'status', index, connected: false });
           }
           slot.socket = client;
-          broadcast({ type: 'status', index, connected: true });
+          broadcast({ type: 'status', index, connected: true, kind });
+          if (kind === 'touch') send(client, JSON.stringify({ type: 'ready' }));
         }
         slot.last = now;
-        broadcast({ type: 'frame', index, frame });
+        broadcast({ type: kind === 'touch' ? 'touch-frame' : 'frame', index, frame });
       });
       client.on('close', () => {
         if (slot.socket !== client) return;

@@ -85,5 +85,48 @@ test('refreshing pairing after a Wi-Fi change issues codes for the new address',
     assert.equal(endpoint.pathname, new URL(old.players[i].endpoint).pathname);
     assert.equal(new URL(player.link).searchParams.get('ws-url'), player.endpoint);
     assert.equal(new URL(new URL(player.link).searchParams.get('webview')).hostname, hosts[0]);
+    assert.equal(new URL(player.touch.link).hostname, hosts[0]);
+    assert.notEqual(player.touch.image, old.players[i].touch.image);
+  }
+});
+
+test('browser touch controllers claim individual slots and can take over from CoMote', async t => {
+  const app = createApp({ getHosts: () => ['127.0.0.1'] });
+  t.after(() => app.close());
+  app.server.listen(0, '127.0.0.1');
+  await once(app.server, 'listening');
+  const base = '127.0.0.1:' + app.server.address().port;
+  const { players } = await (await fetch('http://' + base + '/api/pair')).json();
+  const viewer = await open('ws://' + base + '/live');
+
+  const native = await open(players[0].endpoint);
+  const nativeReady = waitFor(viewer, msg => msg.kind === 'motion');
+  native.send(JSON.stringify(sensorPacket(1)));
+  assert.equal((await nativeReady).index, 0);
+
+  for (const [index, player] of players.entries()) {
+    const link = new URL(player.touch.link);
+    assert.match(player.touch.image, /^data:image\/png;base64,/);
+    const page = await fetch(link);
+    assert.equal(page.status, 200);
+    const wsUrl = 'ws://' + base + '/touch/' + link.searchParams.get('key');
+    const controller = await open(wsUrl);
+    const ready = waitFor(controller, msg => msg.type === 'ready');
+    const received = waitFor(viewer, msg => msg.type === 'touch-frame');
+    controller.send(JSON.stringify({ x: index ? -0.5 : 0.5, z: -0.4, action: 'throw' }));
+    await ready;
+    const msg = await received;
+    assert.equal(msg.index, index);
+    assert.equal(msg.frame.x, index ? -0.5 : 0.5);
+    assert.equal(msg.frame.action, 'throw');
+
+    const duplicate = await open(wsUrl);
+    const refused = once(duplicate, 'close');
+    duplicate.send(JSON.stringify({ x: 0, z: 0 }));
+    assert.equal((await refused)[0], 1008);
+
+    const dropped = waitFor(viewer, msg => msg.type === 'status' && !msg.connected && msg.index === index);
+    controller.close();
+    await dropped;
   }
 });

@@ -8,6 +8,7 @@
 - Completed all five screens, the original Panda/Dinosaur/Robot loadouts, synthesized audio and effects, graphics controls, and a 2D compatibility view.
 - Updated motion with stable-grip calibration, one radial dead zone and speed limit, and a heading lock through flicks. The lobby has a live direction preview, axis reversal, and an option to use the native A button to throw.
 - Added untimed practice and a visible aim guide that follows the outbound wall banks. Refined the arena rails, floor markings, and score and direction HUD.
+- Made browser touch controls the default phone option. Each player scans a regular camera QR, moves with a thumbstick, and uses Throw, Catch, and Dodge buttons. Touch throws aim at the other fighter. CoMote motion and keyboard play remain available.
 
 ## Current working state
 
@@ -15,9 +16,9 @@ Run `npm start`, then open `http://localhost:8080`. Keyboard matches and simulat
 
 ## Test results
 
-- All 19 Node tests passed. Coverage includes a Wi-Fi address change, normalized diagonal speed, axis reversal, flick direction lock, the A-button option, the predicted bank, and untimed practice.
+- All 20 Node tests passed. Coverage includes Wi-Fi address changes, two touch sockets claiming separate player slots, switching from CoMote to touch, and the existing motion and match behavior.
 - After restarting on the current Wi-Fi network, both refreshed controller pages loaded and two simulated CoMote streams reached their assigned player slots using the Mac's Wi-Fi IP.
-- Headless Chromium 161 on Intel Iris Plus (ANGLE Metal) passed the browser smoke test with zero page errors. It verified the direction preview and reversal, aiming and a native A-button hit in practice, a simulated flick in a regular match, keyboard scoring, winner, rematch, resize, pause, and QR reconnect.
+- Headless Chromium 161 on Intel Iris Plus (ANGLE Metal) passed the browser smoke test with zero page errors. It verified two browser touch controllers, simultaneous joystick and Throw input, auto-aim scoring, disconnect fallback, CoMote motion, and a full match and rematch.
 - At a 1280 × 800 viewport on the Intel GPU, the updated arena sampled **60 FPS Normal** (1280 × 597 buffer) and **30 FPS Low** (896 × 418 buffer, capped near 30). This was a short headless measurement. Software-rendered WebGL was substantially slower in the earlier check.
 
 ## Known issues and next task

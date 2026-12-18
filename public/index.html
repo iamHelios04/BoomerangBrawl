@@ -41,11 +41,15 @@
           <button id="refresh-pairing" class="utility">Refresh QR codes</button>
         </div>
       </div>
-      <p class="description">Connect to the same Wi-Fi and scan from inside CoMote. Hold the phone in your playing grip, then tilt gently and check the movement preview.</p>
+      <div class="controller-mode" role="group" aria-label="Phone control type">
+        <button class="secondary" data-pair-type="touch" aria-pressed="true">Touch controls</button>
+        <button class="secondary" data-pair-type="motion" aria-pressed="false">CoMote motion</button>
+      </div>
+      <p id="pair-help" class="description">On the same Wi-Fi, scan your color with your phone’s Camera app. Play with a thumbstick and three buttons.</p>
       <p id="pair-status" role="status" hidden></p>
       <div id="controller-cards" class="two-col"></div>
       <div class="panel-actions">
-        <button id="diagnostics-toggle" class="secondary" aria-controls="diagnostics" aria-expanded="false">Show diagnostics</button>
+        <button id="diagnostics-toggle" class="secondary" aria-controls="diagnostics" aria-expanded="false" hidden>Show diagnostics</button>
         <div class="play-actions"><button class="secondary" data-start="practice">Practice controls</button><button class="primary" data-go="fighters">Choose fighters <span aria-hidden="true">↗</span></button></div>
       </div>
       <div id="diagnostics" class="two-col" hidden></div>
@@ -72,7 +76,7 @@
         <div class="score player-orange"><strong id="score-1" aria-label="Orange score">0</strong><div><span class="player-name" id="name-1">Dino</span><div id="pips-1" class="pips" aria-hidden="true"></div></div></div>
       </div>
       <div id="announcement" class="announcement" role="status" hidden></div>
-      <div id="practice-hint" hidden>Small tilts move your fighter. The dashed line shows your next throw.</div>
+      <div id="practice-hint" hidden>Try moving and throwing. The dashed line shows where your throw will go.</div>
       <div class="play-footer">
         <div class="player-blue input-state"><i class="hud-direction" id="direction-0" aria-hidden="true">▲</i><b id="ready-0">Ready</b><span id="input-0">WASD · F / G / H</span></div>
         <button class="utility" id="pause" aria-label="Pause match">Pause</button>
@@ -101,7 +105,7 @@
           <button id="reconnect" class="secondary" aria-controls="pause-pairing" aria-expanded="false">Reconnect phones</button>
         </div>
         <div id="pause-pairing" hidden>
-          <p>Rescan your CoMote code, then hold the phone still.</p>
+          <p id="pause-pair-help">Scan your color with your phone’s Camera app.</p>
           <div class="pause-codes">
             <figure class="player-blue"><img width="112" height="112" alt="Pair Blue controller"><figcaption>Blue</figcaption></figure>
             <figure class="player-orange"><img width="112" height="112" alt="Pair Orange controller"><figcaption>Orange</figcaption></figure>
@@ -115,12 +119,12 @@
   <template id="controller-template">
     <article class="card controller">
       <div class="card-title"><h2></h2><span class="status-tag">Disconnected</span></div>
-      <div class="qr-area"><img width="132" height="132" alt=""><div><p>Scan with CoMote</p><small class="endpoint"></small><a class="pair-link" hidden>Open in CoMote</a></div></div>
-      <div class="controller-buttons">
+      <div class="qr-area"><img width="132" height="132" alt=""><div><p class="pair-instruction">Scan with your phone camera</p><small class="endpoint"></small><a class="pair-link" hidden>Open touch controller</a></div></div>
+      <div class="controller-buttons" hidden>
         <button class="secondary recalibrate" disabled>Recalibrate</button>
         <label>Sensitivity <input type="range" min="0.65" max="1.75" value="1" step="0.05"></label>
       </div>
-      <div class="tilt-preview">
+      <div class="tilt-preview" hidden>
         <div><strong>Movement preview</strong><span class="tilt-direction">Waiting for phone</span>
           <details class="tilt-settings"><summary>Motion options</summary>
             <label><input type="checkbox" name="reverseX"> Reverse left / right</label>

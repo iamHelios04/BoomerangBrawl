@@ -76,8 +76,9 @@ function updatePlayer(match, player, input, dt) {
   if (input.dodge && !player.dashCooldown && !player.hit) {
     player.dash = 0.19;
     player.dashCooldown = 1.15;
-    player.dx = length > 0.02 ? x / Math.min(1, length) : Math.cos(player.angle);
-    player.dz = length > 0.02 ? z / Math.min(1, length) : Math.sin(player.angle);
+    const dodgeAngle = input.dodgeAngle ?? player.angle;
+    player.dx = length > 0.02 ? x / Math.min(1, length) : Math.cos(dodgeAngle);
+    player.dz = length > 0.02 ? z / Math.min(1, length) : Math.sin(dodgeAngle);
     match.events.push({ type: 'dodge', id: player.id, x: player.x, z: player.z });
   }
   if (input.catch && !player.catchCooldown && !player.hit) {
